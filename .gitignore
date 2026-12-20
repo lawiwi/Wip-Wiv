@@ -1,0 +1,26 @@
+
+# Entornos virtuales
+.venv/
+venv/
+
+# Archivos temporales de Python
+__pycache__/
+*.py[cod]
+
+# Pruebas
+.pytest_cache/
+
+# Configuración privada
+.env
+
+# Bases de datos locales
+*.db
+*.sqlite
+*.sqlite3
+
+# Archivos de compilación
+build/
+dist/
+
+# Datos locales
+storage/
