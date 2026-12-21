@@ -1,53 +1,47 @@
+"""Ventana principal básica de Wip-Wiv."""
 
-from PySide6.QtWidgets import (
-    QMainWindow,
-    QWidget,
-    QLabel,
-    QVBoxLayout
-)
+import logging
+from collections.abc import Callable
 
 from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QLabel, QMainWindow, QPushButton, QVBoxLayout, QWidget
+
+logger = logging.getLogger(__name__)
 
 
 class MainWindow(QMainWindow):
-
-    def __init__(self):
+    def __init__(self, data_dir: str, on_db_check: Callable[[], str]) -> None:
         super().__init__()
+        self._on_db_check = on_db_check
 
         self.setWindowTitle("Wip-Wiv")
-        self.resize(1000, 650)
+        self.resize(720, 420)
 
-        # Widget central
-        central_widget = QWidget()
-        self.setCentralWidget(central_widget)
+        title = QLabel("Wip-Wiv")
+        title.setStyleSheet("font-size: 28px; font-weight: bold;")
+        subtitle = QLabel("Inventario y ventas")
 
-        # Distribución
+        data_label = QLabel(f"Carpeta de datos: {data_dir}")
+        data_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+
+        self._result = QLabel("Aún no se ha probado la base de datos.")
+        self._result.setWordWrap(True)
+
+        button = QPushButton("Probar base de datos")
+        button.clicked.connect(self._run_check)
+
         layout = QVBoxLayout()
-        central_widget.setLayout(layout)
-
-        # Título
-        title = QLabel("Wip-Wiv ")
-        title.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        title.setStyleSheet("""
-            font-size: 30px;
-            font-weight: bold;
-            color: #232A54;
-        """)
-
-        # Mensaje inicial
-        subtitle = QLabel(
-            "Sistema de inventario y ventas"
-        )
-        subtitle.setAlignment(Qt.AlignmentFlag.AlignCenter)
-
-        status = QLabel(
-            "Aplicación iniciada correctamente"
-        )
-        status.setAlignment(Qt.AlignmentFlag.AlignCenter)
-
-        # Agregar elementos
+        for widget in (title, subtitle, data_label, button, self._result):
+            layout.addWidget(widget)
         layout.addStretch()
-        layout.addWidget(title)
-        layout.addWidget(subtitle)
-        layout.addWidget(status)
-        layout.addStretch()
+
+        container = QWidget()
+        container.setLayout(layout)
+        self.setCentralWidget(container)
+
+    def _run_check(self) -> None:
+        try:
+            self._result.setText(self._on_db_check())
+        except Exception as exc:
+            logger.exception("Falló la prueba de base de datos")
+            self._result.setText(f"ERROR: {exc}")

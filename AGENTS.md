@@ -1,0 +1,48 @@
+# Wip-Wiv: guía para agentes y colaboradores
+
+## Proyecto
+Aplicación de escritorio (Windows) para inventario y ventas de dos negocios físicos de ropa, calzado y accesorios (productos genéricos). Español, moneda COP. Carpeta/repositorio: InventarioPOS.
+
+## Stack
+Python, PySide6, SQLite, SQLAlchemy 2 (ORM), Alembic, pytest, Ruff, VS Code, GitHub Desktop.
+
+## Decisiones fijas
+- Un computador principal es el anfitrión autoritativo (base de datos y lógica). Otros equipos o el celular se conectarán más adelante mediante una API en red local o privada.
+- NUNCA compartir el archivo SQLite por red o carpeta compartida.
+- NO implementar sincronización offline entre bases independientes.
+- NO hay conexión con la DIAN. El comprobante es interno e informal, con QR de token aleatorio y no sensible. Nunca llamarlo "factura legal" ni "factura electrónica".
+- NO es e-commerce: sin carrito ni tarjetas de producto. Pantalla de ventas tipo comprobante, para teclado.
+- La operación central de escritorio funciona sin Internet.
+
+## Reglas técnicas obligatorias
+1. Claves primarias UUID (UUIDv7) como texto. Usar `new_uuid()` de `app/infrastructure/utils.py`.
+2. Fechas de auditoría en UTC (ISO 8601); la interfaz muestra hora de Colombia (`to_local`).
+3. Dinero: entero COP o Decimal. Nunca float.
+4. Registros de negocio: created_at, updated_at, created_by y, cuando corresponda, device_id/location_id (`AuditMixin`). Los registros inmutables no llevan updated_at.
+5. No borrar físicamente: archivar/desactivar.
+6. El libro de movimientos de inventario es la fuente de verdad. `inventory_balances` es caché reconstruible, actualizada en la misma transacción. Movimientos inmutables; los errores se corrigen con movimientos compensatorios; todo ajuste exige motivo.
+7. Las líneas de venta guardan snapshots (descripción, variante, precio, costo, descuento, impuestos, total).
+8. Numeración de comprobantes con prefijo por ubicación/dispositivo; token QR distinto del número visible.
+9. Contraseñas con Argon2 o bcrypt. Permisos validados en servicios, no solo en la interfaz.
+10. Auditoría inmutable de operaciones críticas.
+11. SQLite con `foreign_keys=ON` y WAL. Copias con la API de respaldo de SQLite, no copiando la base activa.
+12. Alembic con `render_as_batch=True`. Todo cambio de esquema = migración.
+13. Capas: domain / repositories / services / ui / infrastructure. `services` y `repositories` NO importan Qt; `ui` no accede directamente a la base.
+14. Datos reales, copias, imágenes y comprobantes en carpeta persistente fuera del código (`%APPDATA%\Wip-Wiv`, variable `WIPWIV_DATA_DIR`). `storage/` del proyecto es solo para pruebas.
+15. Calidad: Ruff limpio, pytest en verde, logs a archivo, manejo global de excepciones en la UI.
+
+## Comandos (PowerShell, entorno virtual activo)
+- Ejecutar: `python -m app.main`
+- Pruebas: `pytest`
+- Calidad: `ruff check . --fix` y `ruff format .`
+- Migración nueva: `alembic revision --autogenerate -m "descripcion"`
+- Aplicar migraciones: `alembic upgrade head`
+
+## Forma de trabajo
+- Trabajar solo en la entrega indicada; no anticipar funciones futuras.
+- Inspeccionar archivos antes de modificarlos; no borrar ni reemplazar sin revisar.
+- No hacer cambios en GitHub sin solicitud explícita.
+- Explicar archivo, ubicación, código, propósito y prueba. Al terminar: resumen, cómo ejecutar, pruebas y pendientes.
+
+## Entrega vigente
+Entrega 1 (entorno y esqueleto). Siguiente: Entrega 2 (ubicaciones, usuarios, roles, permisos, autenticación y auditoría).
