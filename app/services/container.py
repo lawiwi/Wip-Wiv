@@ -1,0 +1,30 @@
+"""Agrupa los servicios de la aplicación para pasarlos a la interfaz."""
+
+from dataclasses import dataclass
+
+from sqlalchemy.orm import Session, sessionmaker
+
+from app.services.audit_service import AuditService
+from app.services.auth_service import AuthService
+from app.services.bootstrap_service import BootstrapService
+from app.services.location_service import LocationService
+from app.services.user_service import UserService
+
+
+@dataclass(frozen=True)
+class Services:
+    bootstrap: BootstrapService
+    auth: AuthService
+    users: UserService
+    locations: LocationService
+    audit: AuditService
+
+
+def build_services(factory: sessionmaker[Session]) -> Services:
+    return Services(
+        bootstrap=BootstrapService(factory),
+        auth=AuthService(factory),
+        users=UserService(factory),
+        locations=LocationService(factory),
+        audit=AuditService(factory),
+    )
