@@ -26,7 +26,7 @@ class MainWindow(QMainWindow):
         central_widget.setLayout(layout)
 
         # Título
-        title = QLabel("Wip-Wiv")
+        title = QLabel("Wip-Wiv ")
         title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         title.setStyleSheet("""
             font-size: 30px;
