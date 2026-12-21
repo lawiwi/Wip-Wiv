@@ -30,6 +30,10 @@ Python, PySide6, SQLite, SQLAlchemy 2 (ORM), Alembic, pytest, Ruff, VS Code, Git
 13. Capas: domain / repositories / services / ui / infrastructure. `services` y `repositories` NO importan Qt; `ui` no accede directamente a la base.
 14. Datos reales, copias, imágenes y comprobantes en carpeta persistente fuera del código (`%APPDATA%\Wip-Wiv`, variable `WIPWIV_DATA_DIR`). `storage/` del proyecto es solo para pruebas.
 15. Calidad: Ruff limpio, pytest en verde, logs a archivo, manejo global de excepciones en la UI.
+16. Toda acción de servicio que requiera permiso llama `ctx.require("codigo.permiso")` con el `SessionContext` del usuario. Los permisos se definen en `app/domain/permissions.py`.
+17. Los servicios devuelven DTOs (dataclasses), nunca objetos ORM, y abren su propia transacción con `session_scope`.
+18. Toda operación crítica registra un evento con `record_event(...)` dentro de la MISMA transacción. `audit_events` es inmutable (triggers en la base): no modificar ni borrar.
+19. Las pruebas de servicios usan la base creada con las migraciones reales (ver `tests/conftest.py`).
 
 ## Comandos (PowerShell, entorno virtual activo)
 - Ejecutar: `python -m app.main`
@@ -45,4 +49,4 @@ Python, PySide6, SQLite, SQLAlchemy 2 (ORM), Alembic, pytest, Ruff, VS Code, Git
 - Explicar archivo, ubicación, código, propósito y prueba. Al terminar: resumen, cómo ejecutar, pruebas y pendientes.
 
 ## Entrega vigente
-Entrega 1 (entorno y esqueleto). Siguiente: Entrega 2 (ubicaciones, usuarios, roles, permisos, autenticación y auditoría).
+Entrega 2 (ubicaciones, usuarios, roles, permisos, autenticación y auditoría). Siguiente: Entrega 3 (productos, plantillas, catálogos, variantes, búsquedas, importación y etiquetas).
