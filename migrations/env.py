@@ -4,6 +4,7 @@ from logging.config import fileConfig
 
 from alembic import context
 
+from app.domain import security  # noqa: F401  (registra los modelos)
 from app.infrastructure import health_check  # noqa: F401  (registra los modelos)
 from app.infrastructure.config import get_settings
 from app.infrastructure.database import Base, create_db_engine
