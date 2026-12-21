@@ -1,7 +1,6 @@
 """Inicio y cierre de sesión, bloqueo por intentos fallidos y cambio de contraseña."""
 
-from datetime import timedelta
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from sqlalchemy.orm import Session, sessionmaker
 
