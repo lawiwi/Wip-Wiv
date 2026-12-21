@@ -1,26 +1,26 @@
-
-# Entornos virtuales
+# Entorno y caché
 .venv/
-venv/
-
-# Archivos temporales de Python
 __pycache__/
-*.py[cod]
-
-# Pruebas
+*.pyc
 .pytest_cache/
-
-# Configuración privada
-.env
-
-# Bases de datos locales
-*.db
-*.sqlite
-*.sqlite3
-
-# Archivos de compilación
+.ruff_cache/
+*.egg-info/
 build/
 dist/
 
-# Datos locales
-storage/
+# Datos reales: nunca al repositorio
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.bak
+.env
+storage/backups/
+storage/receipts/
+storage/images/
+logs/
+
+# VS Code: solo compartimos settings.json
+.vscode/*
+!.vscode/settings.json
