@@ -34,9 +34,7 @@ class AuditMixin:
     """Campos de auditoría para registros de negocio editables (UTC, ISO 8601)."""
 
     created_at: Mapped[str] = mapped_column(String(32), default=utc_now_iso)
-    updated_at: Mapped[str] = mapped_column(
-        String(32), default=utc_now_iso, onupdate=utc_now_iso
-    )
+    updated_at: Mapped[str] = mapped_column(String(32), default=utc_now_iso, onupdate=utc_now_iso)
     created_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
 
 
