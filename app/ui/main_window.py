@@ -14,7 +14,7 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
 
-        self.setWindowTitle("InventarioPOS")
+        self.setWindowTitle("Wip-Wiv")
         self.resize(1000, 650)
 
         # Widget central
@@ -26,7 +26,7 @@ class MainWindow(QMainWindow):
         central_widget.setLayout(layout)
 
         # Título
-        title = QLabel("InventarioPOS")
+        title = QLabel("Wip-Wiv")
         title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         title.setStyleSheet("""
             font-size: 30px;

@@ -10,7 +10,7 @@ from sqlalchemy.engine import URL
 # Ubicación persistente de los datos
 APP_DATA = Path(os.getenv("LOCALAPPDATA", Path.home()))
 
-DATA_DIR = APP_DATA / "InventarioPOS"
+DATA_DIR = APP_DATA / "Wip-Wiv"
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 
 DB_PATH = DATA_DIR / "inventario.db"
