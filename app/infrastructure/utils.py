@@ -1,7 +1,8 @@
-"""Utilidades comunes: UUID, fechas UTC/hora local y formato de pesos colombianos."""
+"""Utilidades comunes: UUID, fechas UTC/hora local, texto normalizado y pesos colombianos."""
 
 import secrets
 import time
+import unicodedata
 import uuid
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
@@ -40,6 +41,13 @@ def to_local(value: datetime) -> datetime:
     if value.tzinfo is None:
         raise ValueError("La fecha debe incluir zona horaria (UTC).")
     return value.astimezone(LOCAL_TZ)
+
+
+def normalize_text(value: str) -> str:
+    """Minúsculas, sin tildes y sin espacios repetidos: base para buscar y evitar duplicados."""
+    decomposed = unicodedata.normalize("NFKD", value or "")
+    without_marks = "".join(char for char in decomposed if not unicodedata.combining(char))
+    return " ".join(without_marks.casefold().split())
 
 
 def format_cop(amount: int) -> str:
