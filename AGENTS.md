@@ -37,6 +37,10 @@ Python, PySide6, SQLite, SQLAlchemy 2 (ORM), Alembic, pytest, Ruff, VS Code, Git
 20. Las contraseñas de los empleados las asigna el propietario o el administrador y son fijas; el empleado no las cambia. Solo los roles con el permiso `account.change_password` pueden cambiar la suya.
 21. No existen usuarios ni contraseñas fijas en el código. La recuperación de acceso se hace con `python -m app.tools.recover_access` en el computador principal.
 22. Turnos: ingresar abre un turno y salir lo cierra (`app/services/shift_service.py`). Los turnos se guardan en UTC; las pantallas muestran hora de Colombia.
+23. La interfaz es provisional: los cambios de estilo o de diseño NO tocan `domain`, `repositories` ni `services`. La lógica de negocio nunca va en `ui`.
+24. Los textos de catálogos, nombres y búsquedas se comparan normalizados con `normalize_text` (sin mayúsculas, tildes ni espacios repetidos). Los valores de catálogo no se duplican.
+25. El costo de productos y variantes solo se devuelve a quien tiene el permiso `reports.costs.view`.
+26. Los productos tienen código automático (`P00001`) y cada variante un SKU único; el stock se controla por variante.
 
 ## Comandos (PowerShell, entorno virtual activo)
 - Ejecutar: `python -m app.main`
@@ -51,5 +55,5 @@ Python, PySide6, SQLite, SQLAlchemy 2 (ORM), Alembic, pytest, Ruff, VS Code, Git
 - No hacer cambios en GitHub sin solicitud explícita.
 - Explicar archivo, ubicación, código, propósito y prueba. Al terminar: resumen, cómo ejecutar, pruebas y pendientes.
 
-# Entrega vigente
-Entrega 2 (ubicaciones, usuarios, roles, permisos, autenticación y auditoría). Siguiente: Entrega 3 (productos, plantillas, catálogos, variantes, búsquedas, importación y etiquetas).
+## Entrega vigente
+Entrega 3A (catálogos, plantillas, productos, variantes, códigos de barras y búsqueda: solo lógica y pruebas). Siguiente: 3B (pantallas), 3C (entrada rápida por texto), Entrega 4 (inventario e ingreso de mercancía por lote) y 3D (etiquetas). Pendientes acordados en `docs/pendientes.md`.

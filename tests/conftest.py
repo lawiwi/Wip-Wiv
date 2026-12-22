@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 from alembic import command
 from alembic.config import Config
+from app.services.startup import prepare_database
 
 from app.infrastructure.config import ENV_DATA_DIR, get_settings
 from app.infrastructure.database import create_db_engine, create_session_factory
@@ -27,13 +28,8 @@ def factory(tmp_path, monkeypatch):
 @pytest.fixture
 def services(factory):
     services = build_services(factory)
-    services.bootstrap.sync_catalog()
+    prepare_database(services)
     return services
-
-
-@pytest.fixture
-def location_id(services):
-    return None  # se completa tras el primer uso (ver owner_ctx)
 
 
 @pytest.fixture

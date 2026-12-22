@@ -1,0 +1,120 @@
+"""Consultas de productos, variantes, códigos de barras y búsqueda."""
+
+from sqlalchemy import String, exists, func, or_, select
+from sqlalchemy.orm import Session, aliased
+
+from app.domain.catalog import CatalogValue, ProductTemplate
+from app.domain.products import (
+    Product,
+    ProductVariant,
+    VariantAttributeValue,
+    VariantBarcode,
+)
+
+
+def get_product(session: Session, product_id: str) -> Product | None:
+    return session.get(Product, product_id)
+
+
+def get_variant(session: Session, variant_id: str) -> ProductVariant | None:
+    return session.get(ProductVariant, variant_id)
+
+
+def get_variant_by_key(
+    session: Session, product_id: str, combination_key: str
+) -> ProductVariant | None:
+    statement = select(ProductVariant).where(
+        ProductVariant.product_id == product_id,
+        ProductVariant.combination_key == combination_key,
+    )
+    return session.scalar(statement)
+
+
+def sku_exists(session: Session, sku: str) -> bool:
+    statement = select(func.count()).select_from(ProductVariant).where(ProductVariant.sku == sku)
+    return (session.scalar(statement) or 0) > 0
+
+
+def get_barcode(session: Session, barcode: str) -> VariantBarcode | None:
+    return session.scalar(select(VariantBarcode).where(VariantBarcode.barcode == barcode))
+
+
+def list_products(session: Session, include_inactive: bool = False) -> list[Product]:
+    statement = select(Product)
+    if not include_inactive:
+        statement = statement.where(Product.is_active.is_(True))
+    return list(session.scalars(statement.order_by(Product.name)))
+
+
+def _forms(token: str) -> set[str]:
+    """Variantes de una palabra: plural/singular y femenino/masculino (negras -> negro)."""
+    forms = {token}
+    if len(token) > 3 and token.endswith("es"):
+        forms.add(token[:-2])
+    if len(token) > 3 and token.endswith("s"):
+        forms.add(token[:-1])
+    for form in list(forms):
+        if len(form) > 3 and form.endswith("a"):
+            forms.add(form[:-1] + "o")
+    return forms
+
+
+def search_variants(session: Session, tokens: list[str], limit: int) -> list[ProductVariant]:
+    """Cada palabra debe coincidir con algo (nombre, marca, plantilla, código, color, talla...).
+
+    Las palabras de 1 o 2 caracteres (35, m, xl) solo se comparan con valores de color/talla
+    para no coincidir con medio inventario.
+    """
+    brand = aliased(CatalogValue)
+    compact_name = func.replace(Product.name_normalized, " ", "", type_=String)
+    compact_brand = func.replace(brand.value_normalized, " ", "", type_=String)
+
+    statement = (
+        select(ProductVariant)
+        .join(Product, ProductVariant.product_id == Product.id)
+        .join(ProductTemplate, Product.template_id == ProductTemplate.id)
+        .outerjoin(brand, Product.brand_value_id == brand.id)
+        .where(ProductVariant.is_active.is_(True), Product.is_active.is_(True))
+    )
+
+    for token in tokens:
+        short_token = len(token) <= 2
+        conditions = []
+        for form in _forms(token):
+            axis_matches = [CatalogValue.value_normalized == form]
+            if len(form) >= 3 and not form.isdigit():
+                axis_matches.append(CatalogValue.value_normalized.startswith(form))
+            conditions.append(
+                exists().where(
+                    VariantAttributeValue.variant_id == ProductVariant.id,
+                    VariantAttributeValue.catalog_value_id == CatalogValue.id,
+                    or_(*axis_matches),
+                )
+            )
+            if short_token:
+                continue
+            conditions += [
+                Product.name_normalized.contains(form),
+                compact_name.contains(form),
+                ProductTemplate.name_normalized.contains(form),
+                brand.value_normalized.contains(form),
+                compact_brand.contains(form),
+            ]
+            if len(form) >= 3:
+                upper = form.upper()
+                conditions += [
+                    Product.code.startswith(upper),
+                    ProductVariant.sku.startswith(upper),
+                    func.upper(Product.reference).startswith(upper),
+                ]
+            if form.isdigit() and len(form) >= 6:
+                conditions.append(
+                    exists().where(
+                        VariantBarcode.variant_id == ProductVariant.id,
+                        VariantBarcode.barcode == form,
+                    )
+                )
+        statement = statement.where(or_(*conditions))
+
+    statement = statement.order_by(Product.name, ProductVariant.sku).limit(limit)
+    return list(session.scalars(statement))
