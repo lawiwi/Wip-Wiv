@@ -19,3 +19,8 @@
 | 2026-12-21 | Sin credenciales fijas en el código; recuperación con herramienta local y administrador de soporte | Una contraseña en el código sería una puerta trasera en todas las instalaciones |
 | 2026-12-21 | Turnos: inicio al ingresar, fin al salir; llegada tarde = más de 10 min tras la hora de entrada, solo el primer ingreso del día | Control de horas y puntualidad |
 | 2026-12-21 | Turno abandonado se cierra en el siguiente ingreso usando la última actividad registrada | Evitar horas infladas si el programa se cierra mal |
+| 2026-12-22 | Nueva tabla `attributes` (propiedades reutilizables) entre catálogos y plantillas | Evitar repetir "Talla" o "Color" en cada plantilla |
+| 2026-12-22 | Código de producto automático (P00001) y SKU de variante generado y único | Identificación simple y sin choques |
+| 2026-12-22 | Sin importación Excel/CSV; la carga de inventario será por lote, con entrada rápida por texto | La mercancía llega en listas de texto; el Excel inicial resulta engorroso |
+| 2026-12-22 | La búsqueda ignora palabras de relleno, tildes y plurales, y mira también el nombre de la plantilla | Responder "tenis talla 35 color negro" |
+| 2026-12-22 | Turnos avanzados pasan a la Entrega 2.2 (ver `docs/pendientes.md`) | Se ligan al cierre de caja |
