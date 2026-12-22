@@ -12,6 +12,7 @@ from app.infrastructure.database import create_db_engine, create_session_factory
 from app.infrastructure.health_check import run_database_check
 from app.infrastructure.logging_config import setup_logging
 from app.services.container import build_services
+from app.services.startup import prepare_database
 from app.ui.error_handler import install_exception_hook
 from app.ui.first_run_dialog import FirstRunDialog
 from app.ui.login_dialog import LoginDialog
@@ -34,7 +35,7 @@ def main() -> int:
     services = build_services(create_session_factory(engine))
 
     try:
-        services.bootstrap.sync_catalog()
+        prepare_database(services)
     except OperationalError:
         logger.exception("La base de datos no está preparada")
         QMessageBox.critical(
