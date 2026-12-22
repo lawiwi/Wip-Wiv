@@ -8,6 +8,7 @@ from app.services.audit_service import AuditService
 from app.services.auth_service import AuthService
 from app.services.bootstrap_service import BootstrapService
 from app.services.location_service import LocationService
+from app.services.shift_service import ShiftService
 from app.services.user_service import UserService
 
 
@@ -18,6 +19,7 @@ class Services:
     users: UserService
     locations: LocationService
     audit: AuditService
+    shifts: ShiftService
 
 
 def build_services(factory: sessionmaker[Session]) -> Services:
@@ -27,4 +29,5 @@ def build_services(factory: sessionmaker[Session]) -> Services:
         users=UserService(factory),
         locations=LocationService(factory),
         audit=AuditService(factory),
+        shifts=ShiftService(factory),
     )

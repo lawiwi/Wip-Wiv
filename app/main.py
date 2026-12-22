@@ -12,7 +12,6 @@ from app.infrastructure.database import create_db_engine, create_session_factory
 from app.infrastructure.health_check import run_database_check
 from app.infrastructure.logging_config import setup_logging
 from app.services.container import build_services
-from app.ui.change_password_dialog import ChangePasswordDialog
 from app.ui.error_handler import install_exception_hook
 from app.ui.first_run_dialog import FirstRunDialog
 from app.ui.login_dialog import LoginDialog
@@ -55,16 +54,12 @@ def main() -> int:
         login = LoginDialog(services.auth, services.locations)
         if login.exec() != QDialog.DialogCode.Accepted or login.context is None:
             return 0
-        context = login.context
-
-        if context.must_change_password:
-            change = ChangePasswordDialog(services.auth, context, forced=True)
-            if change.exec() != QDialog.DialogCode.Accepted:
-                services.auth.logout(context)
-                continue
 
         window = MainWindow(
-            context, services, str(settings.data_dir), lambda: run_database_check(engine)
+            login.context,
+            services,
+            str(settings.data_dir),
+            lambda: run_database_check(engine),
         )
         window.show()
         qt_app.exec()

@@ -1,6 +1,6 @@
 """Modelos de seguridad: ubicaciones, usuarios, roles, permisos y auditoría."""
 
-from sqlalchemy import Boolean, Column, ForeignKey, Integer, String, Table, Text
+from sqlalchemy import Boolean, Column, ForeignKey, Integer, String, Table, Text, false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.infrastructure.database import AuditMixin, Base, UUIDPrimaryKeyMixin
@@ -65,6 +65,9 @@ class User(UUIDPrimaryKeyMixin, AuditMixin, Base):
     default_location_id: Mapped[str | None] = mapped_column(
         String(36), ForeignKey("locations.id"), nullable=True
     )
+    # Control de turnos: registrar entrada/salida y hora de entrada esperada (HH:MM, hora local)
+    tracks_shifts: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    shift_start_time: Mapped[str | None] = mapped_column(String(5), nullable=True)
 
     roles: Mapped[list[Role]] = relationship(secondary=user_roles, lazy="selectin")
 

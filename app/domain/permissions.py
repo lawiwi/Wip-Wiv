@@ -30,8 +30,10 @@ PERMISSIONS: dict[str, tuple[str, str]] = {
     "users.manage": ("Administración", "Administrar usuarios"),
     "roles.manage": ("Administración", "Administrar roles y permisos"),
     "audit.view": ("Administración", "Consultar la auditoría"),
+    "shifts.view": ("Administración", "Consultar turnos y horas trabajadas"),
     "settings.manage": ("Administración", "Administrar la configuración y las ubicaciones"),
     "backups.manage": ("Administración", "Administrar copias de seguridad"),
+    "account.change_password": ("Cuenta", "Cambiar la propia contraseña"),
 }
 
 _EMPLOYEE_PERMISSIONS = frozenset(

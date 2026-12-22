@@ -9,9 +9,8 @@ ENV_DATA_DIR = "WIPWIV_DATA_DIR"
 
 
 def _default_data_dir() -> Path:
-    appdata = os.environ.get("APPDATA")
-    base = Path(appdata) if appdata else Path.home()
-    return base / APP_NAME
+    base = os.environ.get("LOCALAPPDATA")
+    return (Path(base) if base else Path.home()) / APP_NAME
 
 
 @dataclass(frozen=True)

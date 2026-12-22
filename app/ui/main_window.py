@@ -3,15 +3,20 @@
 import logging
 from collections.abc import Callable
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import QApplication, QLabel, QMainWindow, QPushButton, QVBoxLayout, QWidget
 
 from app.services.container import Services
 from app.services.session import SessionContext
+from app.services.shift_service import END_APP_CLOSED, END_LOGOUT
+from app.ui.change_password_dialog import ChangePasswordDialog
+from app.ui.shifts_dialog import ShiftsDialog
 from app.ui.users_dialog import UsersDialog
 
 logger = logging.getLogger(__name__)
+
+HEARTBEAT_MS = 60_000
 
 
 class MainWindow(QMainWindow):
@@ -26,6 +31,7 @@ class MainWindow(QMainWindow):
         self._context = context
         self._services = services
         self._on_db_check = on_db_check
+        self._session_ended = False
         self.logout_requested = False
 
         self.setWindowTitle("Wip-Wiv")
@@ -65,6 +71,16 @@ class MainWindow(QMainWindow):
             users_button.clicked.connect(self._open_users)
             layout.addWidget(users_button)
 
+        if context.has("shifts.view"):
+            shifts_button = QPushButton("Turnos y horas trabajadas")
+            shifts_button.clicked.connect(self._open_shifts)
+            layout.addWidget(shifts_button)
+
+        if context.has("account.change_password"):
+            password_button = QPushButton("Cambiar mi contraseña")
+            password_button.clicked.connect(self._open_change_password)
+            layout.addWidget(password_button)
+
         logout_button = QPushButton("Cerrar sesión")
         logout_button.clicked.connect(self._logout)
         layout.addWidget(logout_button)
@@ -73,6 +89,19 @@ class MainWindow(QMainWindow):
         container = QWidget()
         container.setLayout(layout)
         self.setCentralWidget(container)
+
+        # Mientras haya un turno abierto, se marca actividad cada minuto.
+        self._timer = QTimer(self)
+        self._timer.setInterval(HEARTBEAT_MS)
+        self._timer.timeout.connect(self._heartbeat)
+        if context.shift_id is not None:
+            self._timer.start()
+
+    def _heartbeat(self) -> None:
+        try:
+            self._services.shifts.heartbeat(self._context)
+        except Exception:
+            logger.exception("No se pudo actualizar la actividad del turno")
 
     def _run_check(self) -> None:
         try:
@@ -84,11 +113,25 @@ class MainWindow(QMainWindow):
     def _open_users(self) -> None:
         UsersDialog(self._services.users, self._context, self).exec()
 
+    def _open_shifts(self) -> None:
+        ShiftsDialog(self._services.shifts, self._context, self).exec()
+
+    def _open_change_password(self) -> None:
+        ChangePasswordDialog(self._services.auth, self._context, parent=self).exec()
+
+    def _end_session(self, reason: str) -> None:
+        if self._session_ended:
+            return
+        self._session_ended = True
+        self._timer.stop()
+        self._services.auth.logout(self._context, reason)
+
     def _logout(self) -> None:
-        self._services.auth.logout(self._context)
+        self._end_session(END_LOGOUT)
         self.logout_requested = True
         self.close()
 
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802 (nombre de Qt)
+        self._end_session(END_APP_CLOSED)
         event.accept()
         QApplication.quit()

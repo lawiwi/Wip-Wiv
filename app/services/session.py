@@ -14,6 +14,7 @@ class SessionContext:
     location_name: str
     permissions: frozenset[str]
     must_change_password: bool = False
+    shift_id: str | None = None
 
     def has(self, code: str) -> bool:
         return code in self.permissions

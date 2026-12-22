@@ -15,3 +15,7 @@
 | 2026-12-21 | Solo el Propietario asigna el rol Propietario; siempre debe quedar uno activo | Evitar escalada de privilegios y pérdida de acceso |
 | 2026-12-21 | Matriz de permisos inicial en `app/domain/permissions.py` (Propietario: todos; Administrador: todos menos roles.manage; Empleado: operación diaria sin costos) | Base editable de la Entrega 0 |
 | 2026-12-21 | `devices` se pospone a la Entrega 8 y `number_sequences` a la 5/6 | No se necesitan todavía |
+| 2026-12-21 | Contraseñas fijas asignadas por el propietario o administrador (sin cambio por el empleado) | Requisito del negocio |
+| 2026-12-21 | Sin credenciales fijas en el código; recuperación con herramienta local y administrador de soporte | Una contraseña en el código sería una puerta trasera en todas las instalaciones |
+| 2026-12-21 | Turnos: inicio al ingresar, fin al salir; llegada tarde = más de 10 min tras la hora de entrada, solo el primer ingreso del día | Control de horas y puntualidad |
+| 2026-12-21 | Turno abandonado se cierra en el siguiente ingreso usando la última actividad registrada | Evitar horas infladas si el programa se cierra mal |
