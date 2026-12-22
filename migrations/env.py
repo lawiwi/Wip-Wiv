@@ -18,7 +18,7 @@ target_metadata = Base.metadata
 
 
 def _disable_foreign_keys(dbapi_connection, _connection_record) -> None:
-    """SQLite recrea tablas en las migraciones por lotes; con las claves foráneas activas fallaría."""
+    """Desactiva las claves foráneas: SQLite recrea tablas en las migraciones por lotes."""
     cursor = dbapi_connection.cursor()
     cursor.execute("PRAGMA foreign_keys=OFF")
     cursor.close()
