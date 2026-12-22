@@ -19,13 +19,20 @@ from app.services.validation import (
 
 
 def sync_permissions_and_roles(session: Session) -> None:
-    """Crea los permisos y roles que falten. El rol Propietario siempre queda completo."""
+    """Crea los permisos y roles que falten.
+
+    - Propietario: siempre queda con todos los permisos.
+    - Otros roles del sistema: solo reciben los permisos NUEVOS que les corresponden,
+      sin devolver los que alguien les haya quitado a propósito.
+    """
     existing = {p.code: p for p in session.scalars(select(Permission))}
+    new_codes: set[str] = set()
     for code, (module, description) in PERMISSIONS.items():
         if code not in existing:
             permission = Permission(code=code, module=module, description=description)
             session.add(permission)
             existing[code] = permission
+            new_codes.add(code)
 
     for code, (name, description, permission_codes) in DEFAULT_ROLES.items():
         role = repo.get_role_by_code(session, code)
@@ -33,9 +40,14 @@ def sync_permissions_and_roles(session: Session) -> None:
             role = Role(code=code, name=name, description=description, is_system=True)
             role.permissions = [existing[c] for c in sorted(permission_codes)]
             session.add(role)
-        elif code == OWNER_ROLE:
-            have = {p.code for p in role.permissions}
-            role.permissions.extend(existing[c] for c in sorted(set(PERMISSIONS) - have))
+            continue
+
+        have = {p.code for p in role.permissions}
+        if code == OWNER_ROLE:
+            wanted = set(PERMISSIONS) - have
+        else:
+            wanted = (new_codes & permission_codes) - have
+        role.permissions.extend(existing[c] for c in sorted(wanted))
     session.flush()
 
 

@@ -6,6 +6,7 @@ from app.services.errors import ValidationError
 
 USERNAME_RE = re.compile(r"^[a-z0-9._-]{3,30}$")
 LOCATION_CODE_RE = re.compile(r"^[A-Z0-9]{1,5}$")
+TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 MIN_PASSWORD_LENGTH = 8
 
 
@@ -33,6 +34,18 @@ def normalize_location_code(value: str) -> str:
     if not LOCATION_CODE_RE.match(code):
         raise ValidationError("El código de ubicación debe tener de 1 a 5 letras o números.")
     return code
+
+
+def normalize_shift_time(value: str | None) -> str | None:
+    """Hora de entrada en formato HH:MM (24 horas). Vacío significa sin hora definida."""
+    cleaned = (value or "").strip()
+    if not cleaned:
+        return None
+    if not TIME_RE.match(cleaned):
+        raise ValidationError(
+            "La hora de entrada debe tener el formato HH:MM (24 horas), por ejemplo 08:00."
+        )
+    return cleaned
 
 
 def validate_password(password: str, username: str | None = None) -> None:

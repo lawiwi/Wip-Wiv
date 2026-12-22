@@ -16,6 +16,7 @@ from app.services.errors import (
     ValidationError,
 )
 from app.services.session import SessionContext
+from app.services.shift_service import END_LOGOUT, end_shift, start_shift
 from app.services.validation import validate_password
 
 MAX_FAILED_ATTEMPTS = 5
@@ -82,6 +83,7 @@ class AuthService:
                 permissions = frozenset(
                     permission.code for role in active_roles for permission in role.permissions
                 )
+                shift = start_shift(session, user, location.id, now)
                 context = SessionContext(
                     user_id=user.id,
                     username=user.username,
@@ -90,6 +92,7 @@ class AuthService:
                     location_name=location.name,
                     permissions=permissions,
                     must_change_password=user.must_change_password,
+                    shift_id=shift.id if shift is not None else None,
                 )
                 record_event(
                     session, "auth.login_success", user_id=user.id, location_id=location.id
@@ -100,13 +103,23 @@ class AuthService:
         assert context is not None
         return context
 
-    def logout(self, ctx: SessionContext) -> None:
+    def logout(self, ctx: SessionContext, reason: str = END_LOGOUT) -> None:
+        """Cierra la sesión y, si el usuario registra turnos, termina su turno."""
         with session_scope(self._factory) as session:
-            record_event(session, "auth.logout", user_id=ctx.user_id, location_id=ctx.location_id)
+            if ctx.shift_id is not None:
+                end_shift(session, ctx.shift_id, utc_now(), reason)
+            record_event(
+                session,
+                "auth.logout",
+                user_id=ctx.user_id,
+                location_id=ctx.location_id,
+                details={"reason": reason},
+            )
 
     def change_own_password(
         self, ctx: SessionContext, current_password: str, new_password: str
     ) -> None:
+        ctx.require("account.change_password")
         with session_scope(self._factory) as session:
             user = repo.get_user(session, ctx.user_id)
             if user is None or not verify_password(user.password_hash, current_password or ""):
