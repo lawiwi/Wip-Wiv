@@ -34,6 +34,9 @@ Python, PySide6, SQLite, SQLAlchemy 2 (ORM), Alembic, pytest, Ruff, VS Code, Git
 17. Los servicios devuelven DTOs (dataclasses), nunca objetos ORM, y abren su propia transacción con `session_scope`.
 18. Toda operación crítica registra un evento con `record_event(...)` dentro de la MISMA transacción. `audit_events` es inmutable (triggers en la base): no modificar ni borrar.
 19. Las pruebas de servicios usan la base creada con las migraciones reales (ver `tests/conftest.py`).
+20. Las contraseñas de los empleados las asigna el propietario o el administrador y son fijas; el empleado no las cambia. Solo los roles con el permiso `account.change_password` pueden cambiar la suya.
+21. No existen usuarios ni contraseñas fijas en el código. La recuperación de acceso se hace con `python -m app.tools.recover_access` en el computador principal.
+22. Turnos: ingresar abre un turno y salir lo cierra (`app/services/shift_service.py`). Los turnos se guardan en UTC; las pantallas muestran hora de Colombia.
 
 ## Comandos (PowerShell, entorno virtual activo)
 - Ejecutar: `python -m app.main`
@@ -48,5 +51,5 @@ Python, PySide6, SQLite, SQLAlchemy 2 (ORM), Alembic, pytest, Ruff, VS Code, Git
 - No hacer cambios en GitHub sin solicitud explícita.
 - Explicar archivo, ubicación, código, propósito y prueba. Al terminar: resumen, cómo ejecutar, pruebas y pendientes.
 
-## Entrega vigente
+# Entrega vigente
 Entrega 2 (ubicaciones, usuarios, roles, permisos, autenticación y auditoría). Siguiente: Entrega 3 (productos, plantillas, catálogos, variantes, búsquedas, importación y etiquetas).
