@@ -177,16 +177,30 @@ def test_busqueda_como_pregunta_de_cliente(services, owner_ctx):
     assert services.products.search(owner_ctx, "talla 44") == []
 
 
-def test_codigo_de_barras(services, owner_ctx):
-    detail = services.products.get_product(owner_ctx, _shoes(services, owner_ctx))
-    first, second = detail.variants[0], detail.variants[1]
+def test_codigos_de_barras_por_producto(services, owner_ctx):
+    product_id = _shoes(services, owner_ctx)
+    detail = services.products.get_product(owner_ctx, product_id)
+    other_id = services.products.create_product(
+        owner_ctx, name="Camiseta básica", template_id=_template(services, owner_ctx, "Ropa").id
+    )
 
-    services.products.add_barcode(owner_ctx, first.id, "7701234567890")
+    # El código automático es el del producto y devuelve todas sus variantes
+    assert len(services.products.search(owner_ctx, detail.code)) == 6
+
+    # Código adicional (por ejemplo, el del fabricante)
+    services.products.add_barcode(owner_ctx, product_id, "7701234567890")
     with pytest.raises(ValidationError):
-        services.products.add_barcode(owner_ctx, second.id, "7701234567890")
+        services.products.add_barcode(owner_ctx, other_id, "7701234567890")
+    with pytest.raises(ValidationError):
+        services.products.add_barcode(owner_ctx, other_id, detail.code)
 
     found = services.products.search(owner_ctx, "7701234567890")
-    assert [r.sku for r in found] == [first.sku]
+    assert len(found) == 6
+    assert {r.product_id for r in found} == {product_id}
+    assert services.products.get_product(owner_ctx, product_id).barcodes == ("7701234567890",)
+
+    services.products.remove_barcode(owner_ctx, "7701234567890")
+    assert services.products.search(owner_ctx, "7701234567890") == []
 
 
 def test_empleado_no_ve_costos(services, owner_ctx):
