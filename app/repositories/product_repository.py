@@ -59,15 +59,23 @@ def _forms(token: str) -> set[str]:
     return forms
 
 
-def search_variants(session: Session, tokens: list[str], limit: int) -> list[ProductVariant]:
+def search_variants(
+    session: Session,
+    tokens: list[str],
+    limit: int,
+    price_min: int | None = None,
+    price_max: int | None = None,
+) -> list[ProductVariant]:
     """Cada palabra debe coincidir con algo (nombre, marca, plantilla, código, color, talla...).
 
     Las palabras de 1 o 2 caracteres (35, m, xl) solo se comparan con valores de color/talla
-    para no coincidir con medio inventario.
+    para no coincidir con medio inventario. El precio es el de la variante o, si no tiene
+    uno propio, el del producto.
     """
     brand = aliased(CatalogValue)
     compact_name = func.replace(Product.name_normalized, " ", "", type_=String)
     compact_brand = func.replace(brand.value_normalized, " ", "", type_=String)
+    effective_price = func.coalesce(ProductVariant.price, Product.price)
 
     statement = (
         select(ProductVariant)
@@ -76,6 +84,10 @@ def search_variants(session: Session, tokens: list[str], limit: int) -> list[Pro
         .outerjoin(brand, Product.brand_value_id == brand.id)
         .where(ProductVariant.is_active.is_(True), Product.is_active.is_(True))
     )
+    if price_min is not None:
+        statement = statement.where(effective_price >= price_min)
+    if price_max is not None:
+        statement = statement.where(effective_price <= price_max)
 
     for token in tokens:
         short_token = len(token) <= 2

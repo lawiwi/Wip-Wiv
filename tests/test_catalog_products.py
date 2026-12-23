@@ -2,7 +2,7 @@ import pytest
 
 from app.infrastructure.utils import normalize_text
 from app.services.errors import PermissionDenied, ValidationError
-from app.services.product_service import tokenize
+from app.services.search_query import tokenize
 from app.services.template_service import TemplateAttributeSpec
 
 ASSIGNED = "Asignada123"

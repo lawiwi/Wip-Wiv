@@ -22,44 +22,12 @@ from app.repositories import catalog_repository as catalog_repo
 from app.repositories import product_repository as product_repo
 from app.services.audit_service import record_event
 from app.services.errors import NotFoundError, ValidationError
+from app.services.search_query import parse_query
 from app.services.sequence import next_number
 from app.services.session import SessionContext
 from app.services.validation import clean_name
 
 BARCODE_RE = re.compile(r"^[A-Za-z0-9._-]{4,64}$")
-TOKEN_RE = re.compile(r"[a-z0-9]+")
-STOPWORDS = frozenset(
-    {
-        "talla",
-        "tallas",
-        "color",
-        "colores",
-        "de",
-        "del",
-        "la",
-        "las",
-        "el",
-        "los",
-        "en",
-        "para",
-        "con",
-        "y",
-        "que",
-        "tienes",
-        "tiene",
-        "hay",
-        "un",
-        "una",
-        "me",
-        "dame",
-        "quiero",
-    }
-)
-
-
-def tokenize(query: str) -> list[str]:
-    """Palabras útiles de una búsqueda: sin tildes ni mayúsculas, sin palabras de relleno."""
-    return [t for t in TOKEN_RE.findall(normalize_text(query)) if t not in STOPWORDS]
 
 
 @dataclass(frozen=True)
@@ -99,7 +67,8 @@ class ProductDetail:
     price: int
     cost: int | None  # None si el usuario no puede ver costos
     is_active: bool
-    attributes: tuple[tuple[str, str], ...]
+    attributes: tuple[tuple[str, str], ...]  # para mostrar: (propiedad, valor)
+    raw_attribute_values: dict[str, str]  # para editar: id de propiedad -> id de valor o texto
     variants: tuple[VariantInfo, ...]
 
 
@@ -256,14 +225,17 @@ class ProductService:
             return self._to_detail(self._get_product(session, product_id), ctx)
 
     def search(self, ctx: SessionContext, query: str, limit: int = 50) -> list[SearchResult]:
-        """Ejemplo: 'tenis talla 35 color negro' o un código de barras escaneado."""
+        """Ejemplos: 'negro 35', 'tenis beige <300k', '45k' o un código de barras escaneado."""
         ctx.require("products.view")
-        tokens = tokenize(query)
-        if not tokens:
+        parsed = parse_query(query)
+        if not parsed.tokens and parsed.price_min is None and parsed.price_max is None:
             return []
         with session_scope(self._factory) as session:
+            variants = product_repo.search_variants(
+                session, parsed.tokens, limit, parsed.price_min, parsed.price_max
+            )
             results = []
-            for variant in product_repo.search_variants(session, tokens, limit):
+            for variant in variants:
                 product = variant.product
                 results.append(
                     SearchResult(
@@ -298,6 +270,8 @@ class ProductService:
         name = clean_name(name, "El nombre del producto", 150)
         price = _money(price, "El precio")
         cost = _money(cost, "El costo")
+        if cost:
+            ctx.require("reports.costs.view")
         reference = _optional_text(reference, 60, "La referencia")
         description = _optional_text(description, 2000, "La descripción")
 
@@ -344,19 +318,24 @@ class ProductService:
         product_id: str,
         *,
         name: str,
+        price: int,
         brand_value_id: str | None = None,
         reference: str | None = None,
         description: str | None = None,
-        price: int = 0,
-        cost: int = 0,
+        cost: int | None = None,
         attribute_values: dict[str, str] | None = None,
     ) -> None:
-        """Edita un producto. La plantilla no cambia. Si attribute_values es None,
-        las propiedades informativas se dejan como están."""
+        """Edita un producto. La plantilla no cambia.
+
+        cost=None deja el costo como está (cambiarlo exige poder ver costos).
+        attribute_values=None deja las propiedades informativas como están.
+        """
         ctx.require("products.edit")
         name = clean_name(name, "El nombre del producto", 150)
         price = _money(price, "El precio")
-        cost = _money(cost, "El costo")
+        if cost is not None:
+            ctx.require("reports.costs.view")
+            cost = _money(cost, "El costo")
         reference = _optional_text(reference, 60, "La referencia")
         description = _optional_text(description, 2000, "La descripción")
 
@@ -369,7 +348,8 @@ class ProductService:
             product.reference = reference
             product.description = description
             product.price = price
-            product.cost = cost
+            if cost is not None:
+                product.cost = cost
             if attribute_values is not None:
                 _apply_attribute_values(session, product, product.template, attribute_values)
             record_event(
@@ -445,29 +425,32 @@ class ProductService:
             )
             return GenerationResult(created, skipped)
 
-    def update_variant(
-        self,
-        ctx: SessionContext,
-        variant_id: str,
-        *,
-        price: int | None,
-        cost: int | None,
-        is_active: bool,
-    ) -> None:
-        """price/cost en None significa usar los del producto."""
+    def set_variant_price(self, ctx: SessionContext, variant_id: str, price: int | None) -> None:
+        """price=None significa usar el precio del producto."""
         ctx.require("products.edit")
         if price is not None:
             price = _money(price, "El precio")
-        if cost is not None:
-            cost = _money(cost, "El costo")
         with session_scope(self._factory) as session:
             variant = self._get_variant(session, variant_id)
             variant.price = price
-            variant.cost = cost
-            variant.is_active = is_active
             record_event(
                 session,
-                "variants.updated",
+                "variants.price_changed",
+                user_id=ctx.user_id,
+                location_id=ctx.location_id,
+                entity_type="product_variant",
+                entity_id=variant.id,
+                details={"price": price},
+            )
+
+    def set_variant_active(self, ctx: SessionContext, variant_id: str, active: bool) -> None:
+        ctx.require("products.edit")
+        with session_scope(self._factory) as session:
+            variant = self._get_variant(session, variant_id)
+            variant.is_active = active
+            record_event(
+                session,
+                "variants.activated" if active else "variants.deactivated",
                 user_id=ctx.user_id,
                 location_id=ctx.location_id,
                 entity_type="product_variant",
@@ -502,7 +485,7 @@ class ProductService:
             row = product_repo.get_barcode(session, (barcode or "").strip())
             if row is None:
                 raise NotFoundError("Ese código no existe.")
-            variant_id = row.variant_id
+            variant_id, code = row.variant_id, row.barcode
             session.delete(row)
             record_event(
                 session,
@@ -511,7 +494,7 @@ class ProductService:
                 location_id=ctx.location_id,
                 entity_type="product_variant",
                 entity_id=variant_id,
-                details={"barcode": row.barcode},
+                details={"barcode": code},
             )
 
     # ---------- internos ----------
@@ -588,6 +571,10 @@ class ProductService:
             )
             for row in product.attribute_values
         )
+        raw_values = {
+            row.attribute_id: row.catalog_value_id or row.value_text or ""
+            for row in product.attribute_values
+        }
         return ProductDetail(
             id=product.id,
             code=product.code,
@@ -602,5 +589,6 @@ class ProductService:
             cost=product.cost if can_see_cost else None,
             is_active=product.is_active,
             attributes=attributes,
+            raw_attribute_values=raw_values,
             variants=variants,
         )
