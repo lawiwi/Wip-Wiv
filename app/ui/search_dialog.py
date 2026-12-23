@@ -20,7 +20,7 @@ class SearchDialog(QDialog):
         self._products = products
         self._context = context
         self.setWindowTitle("Buscar productos")
-        self.resize(980, 600)
+        self.resize(1040, 600)
 
         self._input = QLineEdit()
         self._input.setPlaceholderText("Ej: negro 35")
@@ -29,7 +29,7 @@ class SearchDialog(QDialog):
         hint = QLabel(HINT)
         hint.setWordWrap(True)
         self._count = QLabel("")
-        self._table = make_table(["SKU", "Producto", "Marca", "Variante", "Precio"])
+        self._table = make_table(["SKU", "Producto", "Marca", "Variante", "Precio", "Existencias"])
 
         close = QPushButton("Cerrar")
         close.clicked.connect(self.accept)
@@ -66,6 +66,7 @@ class SearchDialog(QDialog):
                     r.brand or "—",
                     r.label or "Única",
                     format_cop(r.price),
+                    str(r.stock) if r.stock is not None else "—",  # se llena con el inventario
                 )
                 for r in results
             ],

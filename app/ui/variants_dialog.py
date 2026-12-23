@@ -1,7 +1,8 @@
-"""Variantes de un producto: generar combinaciones (colores x tallas), precios y códigos."""
+"""Variantes de un producto: generar combinaciones (colores x tallas), precios y costos."""
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
+    QAbstractItemView,
     QDialog,
     QGroupBox,
     QHBoxLayout,
@@ -32,6 +33,8 @@ class VariantsDialog(QDialog):
         self._product_id = product_id
         self._detail = services.products.get_product(context, product_id)
         self._can_edit = context.has("products.edit")
+        self._can_delete = context.has("products.archive")
+        self._can_cost = context.has("reports.costs.view")
 
         template = next(
             t
@@ -42,22 +45,28 @@ class VariantsDialog(QDialog):
         self._axis_lists: dict[str, QListWidget] = {}
 
         self.setWindowTitle(f"Variantes de {self._detail.code}")
-        self.resize(1000, 700)
+        self.resize(1000, 720)
 
         title = QLabel(f"<b>{self._detail.code}</b> · {self._detail.name}")
         title.setStyleSheet("font-size: 18px;")
-        subtitle = QLabel(
-            f"{self._detail.template_name}"
-            + (f" · {self._detail.brand}" if self._detail.brand else "")
-            + f" · Precio base {format_cop(self._detail.price)}"
-        )
+        subtitle_parts = [self._detail.template_name]
+        if self._detail.brand:
+            subtitle_parts.append(self._detail.brand)
+        subtitle_parts.append(f"Precio base {format_cop(self._detail.price)}")
+        if self._detail.cost is not None:
+            subtitle_parts.append(f"Costo base {format_cop(self._detail.cost)}")
+        subtitle = QLabel(" · ".join(subtitle_parts))
 
         layout = QVBoxLayout(self)
         layout.addWidget(title)
         layout.addWidget(subtitle)
         layout.addWidget(self._build_generator())
 
-        self._table = make_table(["SKU", "Variante", "Precio", "Códigos de barras", "Estado"])
+        headers = ["SKU", "Variante", "Precio"]
+        if self._can_cost:
+            headers.append("Costo")
+        headers.append("Estado")
+        self._table = make_table(headers)
         layout.addWidget(self._table, 1)
         layout.addLayout(self._build_buttons())
 
@@ -66,7 +75,10 @@ class VariantsDialog(QDialog):
     # ---------- generador (matriz de combinaciones) ----------
 
     def _build_generator(self) -> QGroupBox:
-        group = QGroupBox("Generar variantes: marca los valores y se crean todas las combinaciones")
+        group = QGroupBox(
+            "Generar variantes: marca los valores (o arrastra el mouse sobre varios) "
+            "y se crean todas las combinaciones"
+        )
         box = QVBoxLayout(group)
         if not self._axes:
             box.addWidget(QLabel("Este producto no tiene ejes: tiene una única variante."))
@@ -88,36 +100,47 @@ class VariantsDialog(QDialog):
     def _build_axis_box(self, axis: TemplateAttributeInfo) -> QGroupBox:
         group = QGroupBox(axis.name)
         box = QVBoxLayout(group)
+
         values = QListWidget()
-        values.setMinimumHeight(140)
+        values.setMinimumHeight(150)
+        # Cada clic marca o desmarca; arrastrando el mouse se marcan varios de una vez.
+        values.setSelectionMode(QAbstractItemView.SelectionMode.MultiSelection)
         self._axis_lists[axis.attribute_id] = values
+
+        quick = QHBoxLayout()
+        select_all = QPushButton("Todas")
+        select_all.clicked.connect(values.selectAll)
+        select_none = QPushButton("Ninguna")
+        select_none.clicked.connect(values.clearSelection)
+        quick.addWidget(select_all)
+        quick.addWidget(select_none)
+
         add = QPushButton(f"＋ Agregar {axis.name.lower()}")
         add.clicked.connect(lambda _checked=False, a=axis: self._add_axis_value(a))
+
+        box.addLayout(quick)
         box.addWidget(values)
         box.addWidget(add)
         self._load_axis_values(axis, set())
         return group
 
-    def _load_axis_values(self, axis: TemplateAttributeInfo, checked: set[str]) -> None:
+    def _load_axis_values(self, axis: TemplateAttributeInfo, selected: set[str]) -> None:
         widget = self._axis_lists[axis.attribute_id]
         widget.clear()
         if not axis.catalog_id:
             return
         for value in self._services.catalogs.list_values(self._context, axis.catalog_id):
             item = QListWidgetItem(value.value)
-            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-            item.setCheckState(
-                Qt.CheckState.Checked if value.id in checked else Qt.CheckState.Unchecked
-            )
             item.setData(Qt.ItemDataRole.UserRole, value.id)
             widget.addItem(item)
+            item.setSelected(value.id in selected)
 
-    def _checked_ids(self, axis: TemplateAttributeInfo) -> list[str]:
+    def _selected_ids(self, axis: TemplateAttributeInfo) -> list[str]:
         widget = self._axis_lists[axis.attribute_id]
         ids = []
         for index in range(widget.count()):
             item = widget.item(index)
-            if item.checkState() == Qt.CheckState.Checked:
+            if item.isSelected():
                 ids.append(item.data(Qt.ItemDataRole.UserRole))
         return ids
 
@@ -132,12 +155,12 @@ class VariantsDialog(QDialog):
             lambda: self._services.catalogs.add_value(self._context, axis.catalog_id, text),
         )
         if ok:
-            self._load_axis_values(axis, {*self._checked_ids(axis), result.id})
+            self._load_axis_values(axis, {*self._selected_ids(axis), result.id})
 
     def _generate(self) -> None:
         axis_values: dict[str, list[str]] = {}
         for axis in self._axes:
-            ids = self._checked_ids(axis)
+            ids = self._selected_ids(axis)
             if not ids:
                 QMessageBox.warning(self, "Variantes", f"Marca al menos un valor de {axis.name}.")
                 return
@@ -161,15 +184,16 @@ class VariantsDialog(QDialog):
 
     def _build_buttons(self) -> QHBoxLayout:
         buttons = QHBoxLayout()
-        actions = [
-            ("Precio de la variante", self._set_price),
-            ("Agregar código de barras", self._add_barcode),
-            ("Quitar código", self._remove_barcode),
-            ("Activar / Desactivar", self._toggle_active),
+        actions = [("Precio de la variante", self._set_price, self._can_edit)]
+        if self._can_cost:
+            actions.append(("Costo de la variante", self._set_cost, self._can_edit))
+        actions += [
+            ("Activar / Desactivar", self._toggle_active, self._can_edit),
+            ("Eliminar variante", self._delete, self._can_delete),
         ]
-        for text, handler in actions:
+        for text, handler, enabled in actions:
             button = QPushButton(text)
-            button.setEnabled(self._can_edit)
+            button.setEnabled(enabled)
             button.clicked.connect(handler)
             buttons.addWidget(button)
         buttons.addStretch()
@@ -180,19 +204,15 @@ class VariantsDialog(QDialog):
 
     def _reload_table(self) -> None:
         self._detail = self._services.products.get_product(self._context, self._product_id)
-        fill_table(
-            self._table,
-            [
-                (
-                    v.sku,
-                    " / ".join(value for _, value in v.attributes) or "Única",
-                    format_cop(v.price),
-                    ", ".join(v.barcodes) or "—",
-                    "Activa" if v.is_active else "Inactiva",
-                )
-                for v in self._detail.variants
-            ],
-        )
+        rows = []
+        for v in self._detail.variants:
+            row = [v.sku, " / ".join(value for _, value in v.attributes) or "Única"]
+            row.append(format_cop(v.price))
+            if self._can_cost:
+                row.append(format_cop(v.cost) if v.cost is not None else "—")
+            row.append("Activa" if v.is_active else "Inactiva")
+            rows.append(tuple(row))
+        fill_table(self._table, rows)
 
     def _selected(self) -> VariantInfo | None:
         row = self._table.currentRow()
@@ -201,20 +221,29 @@ class VariantsDialog(QDialog):
             return None
         return self._detail.variants[row]
 
+    def _ask_pesos(self, title: str, label: str) -> tuple[bool, int | None]:
+        """Pide un valor en pesos.
+
+        Devuelve (se_pudo, valor); vacío significa 'usar el del producto'.
+        """
+        text, accepted = QInputDialog.getText(self, title, label)
+        if not accepted:
+            return False, None
+        amount = parse_pesos(text)
+        if text.strip() and amount is None:
+            QMessageBox.warning(self, title, "Escribe un valor como 45000, 45.000 o 45k.")
+            return False, None
+        return True, amount
+
     def _set_price(self) -> None:
         variant = self._selected()
         if variant is None:
             return
-        text, accepted = QInputDialog.getText(
-            self,
+        proceed, price = self._ask_pesos(
             "Precio de la variante",
             "Precio en pesos (déjalo vacío para usar el precio del producto):",
         )
-        if not accepted:
-            return
-        price = parse_pesos(text)
-        if text.strip() and price is None:
-            QMessageBox.warning(self, "Precio", "Escribe un valor como 45000, 45.000 o 45k.")
+        if not proceed:
             return
         ok, _ = guarded(
             self,
@@ -223,39 +252,19 @@ class VariantsDialog(QDialog):
         if ok:
             self._reload_table()
 
-    def _add_barcode(self) -> None:
+    def _set_cost(self) -> None:
         variant = self._selected()
         if variant is None:
             return
-        text, accepted = QInputDialog.getText(
-            self, "Código de barras", "Escanea o escribe el código:"
+        proceed, cost = self._ask_pesos(
+            "Costo de la variante",
+            "Costo en pesos (déjalo vacío para usar el costo del producto):",
         )
-        if not accepted:
+        if not proceed:
             return
         ok, _ = guarded(
             self,
-            lambda: self._services.products.add_barcode(self._context, variant.id, text),
-        )
-        if ok:
-            self._reload_table()
-
-    def _remove_barcode(self) -> None:
-        variant = self._selected()
-        if variant is None:
-            return
-        if not variant.barcodes:
-            QMessageBox.information(self, "Código de barras", "Esta variante no tiene códigos.")
-            return
-        barcode = variant.barcodes[0]
-        if len(variant.barcodes) > 1:
-            barcode, accepted = QInputDialog.getItem(
-                self, "Quitar código", "Código a quitar:", list(variant.barcodes), 0, False
-            )
-            if not accepted:
-                return
-        ok, _ = guarded(
-            self,
-            lambda: self._services.products.remove_barcode(self._context, barcode),
+            lambda: self._services.products.set_variant_cost(self._context, variant.id, cost),
         )
         if ok:
             self._reload_table()
@@ -269,6 +278,28 @@ class VariantsDialog(QDialog):
             lambda: self._services.products.set_variant_active(
                 self._context, variant.id, not variant.is_active
             ),
+        )
+        if ok:
+            self._reload_table()
+
+    def _delete(self) -> None:
+        variant = self._selected()
+        if variant is None:
+            return
+        answer = QMessageBox.question(
+            self,
+            "Eliminar variante",
+            f"¿Seguro que quieres eliminar la variante {variant.sku}?\n\n"
+            "Solo se puede eliminar si nunca tuvo existencias registradas. "
+            "Esta acción no se puede deshacer (si dudas, mejor desactívala).",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        ok, _ = guarded(
+            self,
+            lambda: self._services.products.delete_variant(self._context, variant.id),
         )
         if ok:
             self._reload_table()
