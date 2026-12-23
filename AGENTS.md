@@ -40,7 +40,7 @@ Python, PySide6, SQLite, SQLAlchemy 2 (ORM), Alembic, pytest, Ruff, VS Code, Git
 23. La interfaz es provisional: los cambios de estilo o de diseño NO tocan `domain`, `repositories` ni `services`. La lógica de negocio nunca va en `ui`.
 24. Los textos de catálogos, nombres y búsquedas se comparan normalizados con `normalize_text` (sin mayúsculas, tildes ni espacios repetidos). Los valores de catálogo no se duplican.
 25. El costo de productos y variantes solo se devuelve a quien tiene el permiso `reports.costs.view`.
-26. Los productos tienen código automático (`P00001`) y cada variante un SKU único; el stock se controla por variante.
+26. Los productos tienen código automático (`P00001`) que es también su código de barras; las variantes tienen SKU único y el stock se controla por variante. Un código de barras identifica al producto y la variante se elige al vender. Una variante solo se elimina si nunca tuvo existencias (`variant_has_stock_records`); si no, se desactiva.
 
 ## Comandos (PowerShell, entorno virtual activo)
 - Ejecutar: `python -m app.main`
@@ -56,4 +56,4 @@ Python, PySide6, SQLite, SQLAlchemy 2 (ORM), Alembic, pytest, Ruff, VS Code, Git
 - Explicar archivo, ubicación, código, propósito y prueba. Al terminar: resumen, cómo ejecutar, pruebas y pendientes.
 
 ## Entrega vigente
-Entrega 3A (catálogos, plantillas, productos, variantes, códigos de barras y búsqueda: solo lógica y pruebas). Siguiente: 3B (pantallas), 3C (entrada rápida por texto), Entrega 4 (inventario e ingreso de mercancía por lote) y 3D (etiquetas). Pendientes acordados en `docs/pendientes.md`.
+Entrega 3B-1 (pantallas de productos, variantes y buscador). Siguiente: 3B-2 (pantallas de catálogos y plantillas), 3C (entrada rápida por texto), Entrega 4 (inventario e ingreso de mercancía por lote) y 3D (etiquetas). Pendientes acordados en `docs/pendientes.md`.
