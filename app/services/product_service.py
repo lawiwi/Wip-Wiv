@@ -12,9 +12,9 @@ from app.domain.catalog import Attribute, CatalogValue, ProductTemplate
 from app.domain.products import (
     Product,
     ProductAttributeValue,
+    ProductBarcode,
     ProductVariant,
     VariantAttributeValue,
-    VariantBarcode,
 )
 from app.infrastructure.database import session_scope
 from app.infrastructure.utils import normalize_text
@@ -27,7 +27,7 @@ from app.services.sequence import next_number
 from app.services.session import SessionContext
 from app.services.validation import clean_name
 
-BARCODE_RE = re.compile(r"^[A-Za-z0-9._-]{4,64}$")
+BARCODE_RE = re.compile(r"^[A-Za-z0-9]{4,64}$")
 
 
 @dataclass(frozen=True)
@@ -38,7 +38,6 @@ class VariantInfo:
     cost: int | None  # None si el usuario no puede ver costos
     is_active: bool
     attributes: tuple[tuple[str, str], ...]  # (propiedad, valor), por ejemplo ("Color", "Negro")
-    barcodes: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -49,6 +48,7 @@ class ProductSummary:
     brand: str | None
     template_name: str
     price: int
+    cost: int | None  # None si el usuario no puede ver costos
     is_active: bool
     variants_count: int
 
@@ -56,7 +56,7 @@ class ProductSummary:
 @dataclass(frozen=True)
 class ProductDetail:
     id: str
-    code: str
+    code: str  # también es el código de barras automático del producto
     name: str
     brand_value_id: str | None
     brand: str | None
@@ -69,6 +69,7 @@ class ProductDetail:
     is_active: bool
     attributes: tuple[tuple[str, str], ...]  # para mostrar: (propiedad, valor)
     raw_attribute_values: dict[str, str]  # para editar: id de propiedad -> id de valor o texto
+    barcodes: tuple[str, ...]  # códigos adicionales (por ejemplo, del fabricante)
     variants: tuple[VariantInfo, ...]
 
 
@@ -82,6 +83,7 @@ class SearchResult:
     template_name: str
     attributes: tuple[tuple[str, str], ...]
     price: int
+    stock: int | None = None  # existencias; se llenan con el inventario (Entrega 4)
 
     @property
     def label(self) -> str:
@@ -204,6 +206,7 @@ class ProductService:
         self, ctx: SessionContext, include_inactive: bool = False
     ) -> list[ProductSummary]:
         ctx.require("products.view")
+        can_see_cost = ctx.has("reports.costs.view")
         with session_scope(self._factory) as session:
             return [
                 ProductSummary(
@@ -213,6 +216,7 @@ class ProductService:
                     brand=p.brand.value if p.brand else None,
                     template_name=p.template.name,
                     price=p.price,
+                    cost=p.cost if can_see_cost else None,
                     is_active=p.is_active,
                     variants_count=len(p.variants),
                 )
@@ -375,6 +379,53 @@ class ProductService:
                 entity_id=product.id,
             )
 
+    # ---------- códigos de barras (por producto) ----------
+
+    def add_barcode(self, ctx: SessionContext, product_id: str, barcode: str) -> None:
+        """Agrega un código adicional (por ejemplo, el del fabricante) al producto.
+        El código automático del producto es su propio código (P00012)."""
+        ctx.require("products.edit")
+        code = (barcode or "").strip()
+        if not BARCODE_RE.match(code):
+            raise ValidationError(
+                "El código debe tener de 4 a 64 caracteres, solo letras y números."
+            )
+        with session_scope(self._factory) as session:
+            product = self._get_product(session, product_id)
+            if (
+                product_repo.get_barcode(session, code) is not None
+                or product_repo.get_product_by_code(session, code.upper()) is not None
+            ):
+                raise ValidationError("Ese código ya está asignado a un producto.")
+            session.add(ProductBarcode(product_id=product.id, barcode=code))
+            record_event(
+                session,
+                "products.barcode_added",
+                user_id=ctx.user_id,
+                location_id=ctx.location_id,
+                entity_type="product",
+                entity_id=product.id,
+                details={"barcode": code},
+            )
+
+    def remove_barcode(self, ctx: SessionContext, barcode: str) -> None:
+        ctx.require("products.edit")
+        with session_scope(self._factory) as session:
+            row = product_repo.get_barcode(session, (barcode or "").strip())
+            if row is None:
+                raise NotFoundError("Ese código no existe.")
+            product_id, code = row.product_id, row.barcode
+            session.delete(row)
+            record_event(
+                session,
+                "products.barcode_removed",
+                user_id=ctx.user_id,
+                location_id=ctx.location_id,
+                entity_type="product",
+                entity_id=product_id,
+                details={"barcode": code},
+            )
+
     # ---------- variantes ----------
 
     def generate_variants(
@@ -443,6 +494,24 @@ class ProductService:
                 details={"price": price},
             )
 
+    def set_variant_cost(self, ctx: SessionContext, variant_id: str, cost: int | None) -> None:
+        """cost=None significa usar el costo del producto. Exige poder ver costos."""
+        ctx.require("products.edit")
+        ctx.require("reports.costs.view")
+        if cost is not None:
+            cost = _money(cost, "El costo")
+        with session_scope(self._factory) as session:
+            variant = self._get_variant(session, variant_id)
+            variant.cost = cost
+            record_event(
+                session,
+                "variants.cost_changed",
+                user_id=ctx.user_id,
+                location_id=ctx.location_id,
+                entity_type="product_variant",
+                entity_id=variant.id,
+            )
+
     def set_variant_active(self, ctx: SessionContext, variant_id: str, active: bool) -> None:
         ctx.require("products.edit")
         with session_scope(self._factory) as session:
@@ -457,44 +526,27 @@ class ProductService:
                 entity_id=variant.id,
             )
 
-    def add_barcode(self, ctx: SessionContext, variant_id: str, barcode: str) -> None:
-        ctx.require("products.edit")
-        code = (barcode or "").strip()
-        if not BARCODE_RE.match(code):
-            raise ValidationError(
-                "El código debe tener de 4 a 64 caracteres (letras, números, punto o guion)."
-            )
+    def delete_variant(self, ctx: SessionContext, variant_id: str) -> None:
+        """Elimina una variante creada por error. Solo si nunca tuvo existencias registradas
+        (ni positivas ni negativas); si las tuvo, solo se puede desactivar."""
+        ctx.require("products.archive")
         with session_scope(self._factory) as session:
             variant = self._get_variant(session, variant_id)
-            if product_repo.get_barcode(session, code) is not None:
-                raise ValidationError("Ese código ya está asignado a una variante.")
-            session.add(VariantBarcode(variant_id=variant.id, barcode=code))
+            if product_repo.variant_has_stock_records(session, variant.id):
+                raise ValidationError(
+                    "Esta variante tiene o tuvo existencias registradas y no se puede "
+                    "eliminar. Puedes desactivarla."
+                )
+            sku, product_id = variant.sku, variant.product_id
+            session.delete(variant)
             record_event(
                 session,
-                "variants.barcode_added",
+                "variants.deleted",
                 user_id=ctx.user_id,
                 location_id=ctx.location_id,
-                entity_type="product_variant",
-                entity_id=variant.id,
-                details={"barcode": code},
-            )
-
-    def remove_barcode(self, ctx: SessionContext, barcode: str) -> None:
-        ctx.require("products.edit")
-        with session_scope(self._factory) as session:
-            row = product_repo.get_barcode(session, (barcode or "").strip())
-            if row is None:
-                raise NotFoundError("Ese código no existe.")
-            variant_id, code = row.variant_id, row.barcode
-            session.delete(row)
-            record_event(
-                session,
-                "variants.barcode_removed",
-                user_id=ctx.user_id,
-                location_id=ctx.location_id,
-                entity_type="product_variant",
-                entity_id=variant_id,
-                details={"barcode": code},
+                entity_type="product",
+                entity_id=product_id,
+                details={"sku": sku},
             )
 
     # ---------- internos ----------
@@ -560,7 +612,6 @@ class ProductService:
                 cost=(v.cost if v.cost is not None else product.cost) if can_see_cost else None,
                 is_active=v.is_active,
                 attributes=_axis_pairs(v, template),
-                barcodes=tuple(sorted(b.barcode for b in v.barcodes)),
             )
             for v in product.variants
         )
@@ -590,5 +641,6 @@ class ProductService:
             is_active=product.is_active,
             attributes=attributes,
             raw_attribute_values=raw_values,
+            barcodes=tuple(sorted(b.barcode for b in product.barcodes)),
             variants=variants,
         )
