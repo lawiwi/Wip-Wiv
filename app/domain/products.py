@@ -42,6 +42,22 @@ class Product(UUIDPrimaryKeyMixin, AuditMixin, Base):
     variants: Mapped[list["ProductVariant"]] = relationship(
         back_populates="product", order_by="ProductVariant.sku", lazy="selectin"
     )
+    barcodes: Mapped[list["ProductBarcode"]] = relationship(
+        cascade="all, delete-orphan", lazy="selectin"
+    )
+
+
+class ProductBarcode(UUIDPrimaryKeyMixin, Base):
+    """Código de barras adicional del producto (por ejemplo, el del fabricante).
+
+    El código automático del producto es su propio código (P00012) y no se guarda aquí.
+    Un código identifica al producto completo; la variante se elige al vender.
+    """
+
+    __tablename__ = "product_barcodes"
+
+    product_id: Mapped[str] = mapped_column(String(36), ForeignKey("products.id"), index=True)
+    barcode: Mapped[str] = mapped_column(String(64), unique=True)
 
 
 class ProductAttributeValue(UUIDPrimaryKeyMixin, Base):
@@ -91,9 +107,6 @@ class ProductVariant(UUIDPrimaryKeyMixin, AuditMixin, Base):
     axis_values: Mapped[list["VariantAttributeValue"]] = relationship(
         cascade="all, delete-orphan", lazy="selectin"
     )
-    barcodes: Mapped[list["VariantBarcode"]] = relationship(
-        cascade="all, delete-orphan", lazy="selectin"
-    )
 
 
 class VariantAttributeValue(Base):
@@ -111,12 +124,3 @@ class VariantAttributeValue(Base):
 
     attribute: Mapped[Attribute] = relationship(lazy="selectin")
     value: Mapped[CatalogValue] = relationship(lazy="selectin")
-
-
-class VariantBarcode(UUIDPrimaryKeyMixin, Base):
-    __tablename__ = "variant_barcodes"
-
-    variant_id: Mapped[str] = mapped_column(
-        String(36), ForeignKey("product_variants.id"), index=True
-    )
-    barcode: Mapped[str] = mapped_column(String(64), unique=True)
