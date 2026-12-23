@@ -24,3 +24,6 @@
 | 2026-12-22 | Sin importación Excel/CSV; la carga de inventario será por lote, con entrada rápida por texto | La mercancía llega en listas de texto; el Excel inicial resulta engorroso |
 | 2026-12-22 | La búsqueda ignora palabras de relleno, tildes y plurales, y mira también el nombre de la plantilla | Responder "tenis talla 35 color negro" |
 | 2026-12-22 | Turnos avanzados pasan a la Entrega 2.2 (ver `docs/pendientes.md`) | Se ligan al cierre de caja |
+| 2026-12-22 | El buscador interpreta color, talla y precio: `negro 35`, `45k` (exacto), `<50k`, `>30k`, `30k-50k` | Búsqueda rápida sin escribir preguntas completas |
+| 2026-12-22 | El costo solo lo ven y lo cambian quienes tienen `reports.costs.view` | Los empleados no ven costos |
+| 2026-12-22 | El precio de una variante puede ser distinto al del producto (vacío = usa el del producto) | Tallas o colores con precio propio |

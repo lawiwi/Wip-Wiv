@@ -56,4 +56,4 @@ Python, PySide6, SQLite, SQLAlchemy 2 (ORM), Alembic, pytest, Ruff, VS Code, Git
 - Explicar archivo, ubicación, código, propósito y prueba. Al terminar: resumen, cómo ejecutar, pruebas y pendientes.
 
 ## Entrega vigente
-Entrega 3A (catálogos, plantillas, productos, variantes, códigos de barras y búsqueda: solo lógica y pruebas). Siguiente: 3B (pantallas), 3C (entrada rápida por texto), Entrega 4 (inventario e ingreso de mercancía por lote) y 3D (etiquetas). Pendientes acordados en `docs/pendientes.md`.
+Entrega 3B-1 (pantallas de productos, variantes y buscador). Siguiente: 3B-2 (pantallas de catálogos y plantillas), 3C (entrada rápida por texto), Entrega 4 (inventario e ingreso de mercancía por lote) y 3D (etiquetas). Pendientes acordados en `docs/pendientes.md`.
