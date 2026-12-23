@@ -11,6 +11,8 @@ from app.services.container import Services
 from app.services.session import SessionContext
 from app.services.shift_service import END_APP_CLOSED, END_LOGOUT
 from app.ui.change_password_dialog import ChangePasswordDialog
+from app.ui.products_dialog import ProductsDialog
+from app.ui.search_dialog import SearchDialog
 from app.ui.shifts_dialog import ShiftsDialog
 from app.ui.users_dialog import UsersDialog
 
@@ -66,6 +68,15 @@ class MainWindow(QMainWindow):
         for widget in (title, subtitle, session_label, data_label, check_button, self._result):
             layout.addWidget(widget)
 
+        if context.has("products.view"):
+            search_button = QPushButton("Buscar productos")
+            search_button.clicked.connect(self._open_search)
+            layout.addWidget(search_button)
+
+            products_button = QPushButton("Productos")
+            products_button.clicked.connect(self._open_products)
+            layout.addWidget(products_button)
+
         if context.has("users.manage"):
             users_button = QPushButton("Usuarios")
             users_button.clicked.connect(self._open_users)
@@ -109,6 +120,12 @@ class MainWindow(QMainWindow):
         except Exception as exc:
             logger.exception("Falló la prueba de base de datos")
             self._result.setText(f"ERROR: {exc}")
+
+    def _open_search(self) -> None:
+        SearchDialog(self._services.products, self._context, self).exec()
+
+    def _open_products(self) -> None:
+        ProductsDialog(self._services, self._context, self).exec()
 
     def _open_users(self) -> None:
         UsersDialog(self._services.users, self._context, self).exec()
