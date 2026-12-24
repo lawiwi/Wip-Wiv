@@ -1,6 +1,6 @@
 """Catálogos, propiedades reutilizables y plantillas de producto."""
 
-from sqlalchemy import Boolean, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, ForeignKey, Integer, String, UniqueConstraint, false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.infrastructure.database import AuditMixin, Base, UUIDPrimaryKeyMixin
@@ -31,6 +31,7 @@ class CatalogValue(UUIDPrimaryKeyMixin, AuditMixin, Base):
     value_normalized: Mapped[str] = mapped_column(String(80))
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    is_pinned: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
 
 class Attribute(UUIDPrimaryKeyMixin, AuditMixin, Base):

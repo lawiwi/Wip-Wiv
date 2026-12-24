@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.services.audit_service import AuditService
 from app.services.auth_service import AuthService
 from app.services.bootstrap_service import BootstrapService
+from app.services.catalog_admin_service import CatalogAdminService
 from app.services.catalog_service import CatalogService
 from app.services.location_service import LocationService
 from app.services.product_service import ProductService
@@ -24,6 +25,7 @@ class Services:
     audit: AuditService
     shifts: ShiftService
     catalogs: CatalogService
+    catalog_admin: CatalogAdminService
     templates: TemplateService
     products: ProductService
 
@@ -37,6 +39,7 @@ def build_services(factory: sessionmaker[Session]) -> Services:
         audit=AuditService(factory),
         shifts=ShiftService(factory),
         catalogs=CatalogService(factory),
+        catalog_admin=CatalogAdminService(factory),
         templates=TemplateService(factory),
         products=ProductService(factory),
     )

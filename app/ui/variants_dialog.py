@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QInputDialog,
     QLabel,
+    QLineEdit,
     QListWidget,
     QListWidgetItem,
     QMessageBox,
@@ -15,12 +16,14 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
-from app.infrastructure.utils import format_cop
+from app.infrastructure.utils import format_cop, normalize_text
 from app.services.container import Services
 from app.services.product_service import VariantInfo
 from app.services.session import SessionContext
 from app.services.template_service import TemplateAttributeInfo
 from app.ui.common import fill_table, guarded, make_table, parse_pesos
+
+SEARCH_ROLE = Qt.ItemDataRole.UserRole + 1
 
 
 class VariantsDialog(QDialog):
@@ -43,9 +46,10 @@ class VariantsDialog(QDialog):
         )
         self._axes = [a for a in template.attributes if a.is_variant_axis]
         self._axis_lists: dict[str, QListWidget] = {}
+        self._axis_filters: dict[str, QLineEdit] = {}
 
         self.setWindowTitle(f"Variantes de {self._detail.code}")
-        self.resize(1000, 720)
+        self.resize(1100, 740)
 
         title = QLabel(f"<b>{self._detail.code}</b> · {self._detail.name}")
         title.setStyleSheet("font-size: 18px;")
@@ -101,6 +105,12 @@ class VariantsDialog(QDialog):
         group = QGroupBox(axis.name)
         box = QVBoxLayout(group)
 
+        search = QLineEdit()
+        search.setPlaceholderText(f"Buscar {axis.name.lower()}…")
+        search.setClearButtonEnabled(True)
+        search.textChanged.connect(lambda _text, a=axis: self._apply_axis_filter(a))
+        self._axis_filters[axis.attribute_id] = search
+
         values = QListWidget()
         values.setMinimumHeight(150)
         # Cada clic marca o desmarca; arrastrando el mouse se marcan varios de una vez.
@@ -109,7 +119,8 @@ class VariantsDialog(QDialog):
 
         quick = QHBoxLayout()
         select_all = QPushButton("Todas")
-        select_all.clicked.connect(values.selectAll)
+        select_all.setToolTip("Marca todas las que se ven (respeta el buscador)")
+        select_all.clicked.connect(lambda _checked=False, a=axis: self._select_visible(a))
         select_none = QPushButton("Ninguna")
         select_none.clicked.connect(values.clearSelection)
         quick.addWidget(select_all)
@@ -118,6 +129,7 @@ class VariantsDialog(QDialog):
         add = QPushButton(f"＋ Agregar {axis.name.lower()}")
         add.clicked.connect(lambda _checked=False, a=axis: self._add_axis_value(a))
 
+        box.addWidget(search)
         box.addLayout(quick)
         box.addWidget(values)
         box.addWidget(add)
@@ -129,11 +141,28 @@ class VariantsDialog(QDialog):
         widget.clear()
         if not axis.catalog_id:
             return
-        for value in self._services.catalogs.list_values(self._context, axis.catalog_id):
-            item = QListWidgetItem(value.value)
+        values = self._services.catalog_admin.list_values(self._context, axis.catalog_id)
+        for value in values:
+            item = QListWidgetItem(("★ " if value.is_pinned else "") + value.value)
             item.setData(Qt.ItemDataRole.UserRole, value.id)
+            item.setData(SEARCH_ROLE, normalize_text(value.value))
             widget.addItem(item)
             item.setSelected(value.id in selected)
+        self._apply_axis_filter(axis)
+
+    def _apply_axis_filter(self, axis: TemplateAttributeInfo) -> None:
+        needle = normalize_text(self._axis_filters[axis.attribute_id].text())
+        widget = self._axis_lists[axis.attribute_id]
+        for index in range(widget.count()):
+            item = widget.item(index)
+            item.setHidden(needle not in item.data(SEARCH_ROLE))
+
+    def _select_visible(self, axis: TemplateAttributeInfo) -> None:
+        widget = self._axis_lists[axis.attribute_id]
+        for index in range(widget.count()):
+            item = widget.item(index)
+            if not item.isHidden():
+                item.setSelected(True)
 
     def _selected_ids(self, axis: TemplateAttributeInfo) -> list[str]:
         widget = self._axis_lists[axis.attribute_id]
@@ -222,10 +251,8 @@ class VariantsDialog(QDialog):
         return self._detail.variants[row]
 
     def _ask_pesos(self, title: str, label: str) -> tuple[bool, int | None]:
-        """Pide un valor en pesos.
-
-        Devuelve (se_pudo, valor); vacío significa 'usar el del producto'.
-        """
+        """Pide un valor en pesos. Devuelve (se_pudo, valor); vacío significa 'usar el del
+        producto'."""
         text, accepted = QInputDialog.getText(self, title, label)
         if not accepted:
             return False, None

@@ -30,3 +30,6 @@
 | 2026-12-23 | Código de barras por producto (el código del producto, Code128), con códigos adicionales opcionales del fabricante; la variante se elige al vender | Las prendas se etiquetan por producto; talla y color se escogen al vender |
 | 2026-12-23 | Eliminar una variante solo si nunca tuvo existencias; en otro caso, desactivarla | Corregir errores sin romper el historial |
 | 2026-12-23 | Costo y margen visibles en las listas solo con `reports.costs.view`; costo propio por variante | Control de costos por permiso |
+| 2026-12-23 | Mantenimiento de catálogos en una pantalla aparte (Catálogos): renombrar, fijar, ordenar, eliminar si no está en uso y reemplazar | Mantener ligeras las pantallas de producto y evitar eliminaciones accidentales |
+| 2026-12-23 | Reemplazar un valor se bloquea si dejaría dos variantes iguales en un producto | No mezclar existencias sin decisión del usuario |
+| 2026-12-23 | Tipos de variante adicionales mediante una plantilla derivada ("Ropa + Diseño") | Reutiliza el motor de plantillas; color y talla siguen fijos |

@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QApplication, QLabel, QMainWindow, QPushButton, QV
 from app.services.container import Services
 from app.services.session import SessionContext
 from app.services.shift_service import END_APP_CLOSED, END_LOGOUT
+from app.ui.catalogs_dialog import CatalogsDialog
 from app.ui.change_password_dialog import ChangePasswordDialog
 from app.ui.products_dialog import ProductsDialog
 from app.ui.search_dialog import SearchDialog
@@ -77,6 +78,10 @@ class MainWindow(QMainWindow):
             products_button.clicked.connect(self._open_products)
             layout.addWidget(products_button)
 
+            catalogs_button = QPushButton("Catálogos")
+            catalogs_button.clicked.connect(self._open_catalogs)
+            layout.addWidget(catalogs_button)
+
         if context.has("users.manage"):
             users_button = QPushButton("Usuarios")
             users_button.clicked.connect(self._open_users)
@@ -126,6 +131,9 @@ class MainWindow(QMainWindow):
 
     def _open_products(self) -> None:
         ProductsDialog(self._services, self._context, self).exec()
+
+    def _open_catalogs(self) -> None:
+        CatalogsDialog(self._services, self._context, self).exec()
 
     def _open_users(self) -> None:
         UsersDialog(self._services.users, self._context, self).exec()
