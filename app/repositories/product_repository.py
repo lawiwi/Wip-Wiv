@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session, aliased
 from app.domain.catalog import CatalogValue, ProductTemplate
 from app.domain.products import (
     Product,
+    ProductAttributeValue,
     ProductBarcode,
     ProductVariant,
     VariantAttributeValue,
@@ -81,7 +82,8 @@ def search_variants(
     price_min: int | None = None,
     price_max: int | None = None,
 ) -> list[ProductVariant]:
-    """Cada palabra debe coincidir con algo (nombre, marca, plantilla, código, color, talla...).
+    """Cada palabra debe coincidir con algo: nombre, marca, plantilla, código, color, talla,
+    material u otra propiedad del producto.
 
     Las palabras de 1 o 2 caracteres (35, m, xl) solo se comparan con valores de color/talla
     para no coincidir con medio inventario. El precio es el de la variante o, si no tiene
@@ -89,6 +91,7 @@ def search_variants(
     todas las variantes del producto: la variante se elige al vender.
     """
     brand = aliased(CatalogValue)
+    property_value = aliased(CatalogValue)
     compact_name = func.replace(Product.name_normalized, " ", "", type_=String)
     compact_brand = func.replace(brand.value_normalized, " ", "", type_=String)
     effective_price = func.coalesce(ProductVariant.price, Product.price)
@@ -111,7 +114,7 @@ def search_variants(
         for form in _forms(token):
             axis_matches = [CatalogValue.value_normalized == form]
             if len(form) >= 3 and not form.isdigit():
-                axis_matches.append(CatalogValue.value_normalized.startswith(form))
+                axis_matches.append(CatalogValue.value_normalized.contains(form))
             conditions.append(
                 exists().where(
                     VariantAttributeValue.variant_id == ProductVariant.id,
@@ -134,6 +137,16 @@ def search_variants(
                     Product.code.startswith(upper),
                     ProductVariant.sku.startswith(upper),
                     func.upper(Product.reference).startswith(upper),
+                    # Propiedades del producto (material, origen...): de catálogo o de texto
+                    exists().where(
+                        ProductAttributeValue.product_id == Product.id,
+                        ProductAttributeValue.catalog_value_id == property_value.id,
+                        property_value.value_normalized.contains(form),
+                    ),
+                    exists().where(
+                        ProductAttributeValue.product_id == Product.id,
+                        func.lower(ProductAttributeValue.value_text).contains(form),
+                    ),
                 ]
             if len(form) >= 4:
                 conditions.append(

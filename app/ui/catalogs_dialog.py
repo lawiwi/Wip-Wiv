@@ -1,5 +1,6 @@
 """Catálogos: mantenimiento de colores, tallas, marcas y otros tipos de variante."""
 
+from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import (
     QDialog,
     QGridLayout,
@@ -8,6 +9,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QListWidget,
+    QListWidgetItem,
     QMessageBox,
     QPushButton,
     QVBoxLayout,
@@ -18,6 +20,7 @@ from app.services.catalog_admin_service import CatalogValueInfo, usage_message
 from app.services.container import Services
 from app.services.session import SessionContext
 from app.ui.common import guarded
+from app.ui.value_list import ID_ROLE, ValueListWidget
 
 
 class CatalogsDialog(QDialog):
@@ -30,7 +33,6 @@ class CatalogsDialog(QDialog):
         self._can_delete = context.has("products.archive")
         self._catalogs = []
         self._values: list[CatalogValueInfo] = []
-        self._shown: list[CatalogValueInfo] = []
         self.setWindowTitle("Catálogos")
         self.resize(1000, 640)
 
@@ -51,18 +53,19 @@ class CatalogsDialog(QDialog):
         self._filter.setPlaceholderText("Buscar en este catálogo")
         self._filter.setClearButtonEnabled(True)
         self._filter.textChanged.connect(lambda _text: self._apply_filter())
-        self._value_list = QListWidget()
 
+        self._value_list = ValueListWidget(can_delete=self._can_delete)
+        self._value_list.delete_requested.connect(self._delete_row)
+        self._value_list.order_changed.connect(lambda: QTimer.singleShot(0, self._save_order))
+
+        hint = QLabel("☰ arrastra para ordenar   ·   🗑 elimina (solo si ningún producto lo usa)")
         actions = [
             ("Agregar", self._add, self._can_edit),
             ("Renombrar", self._rename, self._can_edit),
             ("Fijar / Quitar fijo", self._toggle_pin, self._can_edit),
-            ("Subir", lambda: self._move(-1), self._can_edit),
-            ("Bajar", lambda: self._move(1), self._can_edit),
             ("Ordenar A–Z", self._sort, self._can_edit),
             ("Activar / Desactivar", self._toggle_active, self._can_edit),
-            ("Reemplazar por…", lambda: self._replace(), self._can_delete),
-            ("Eliminar", self._delete, self._can_delete),
+            ("Reemplazar por…", self._replace, self._can_delete),
         ]
         grid = QGridLayout()
         for index, (text, handler, enabled) in enumerate(actions):
@@ -76,6 +79,7 @@ class CatalogsDialog(QDialog):
 
         right = QVBoxLayout()
         right.addWidget(self._filter)
+        right.addWidget(hint)
         right.addWidget(self._value_list, 1)
         right.addLayout(grid)
         right.addWidget(close)
@@ -120,25 +124,30 @@ class CatalogsDialog(QDialog):
 
     def _apply_filter(self, keep_id: str | None = None) -> None:
         needle = normalize_text(self._filter.text())
-        self._shown = [v for v in self._values if needle in normalize_text(v.value)]
+        # Con un filtro activo no se puede reordenar (la lista estaría incompleta)
+        self._value_list.set_reorder_enabled(self._can_edit and not needle)
         self._value_list.clear()
-        for value in self._shown:
+        for value in self._values:
+            if needle not in normalize_text(value.value):
+                continue
             text = ("★ " if value.is_pinned else "") + value.value
             if not value.is_active:
                 text += "   (desactivado)"
-            self._value_list.addItem(text)
-        if keep_id is not None:
-            for row, value in enumerate(self._shown):
-                if value.id == keep_id:
-                    self._value_list.setCurrentRow(row)
-                    break
+            item = QListWidgetItem(text)
+            item.setData(ID_ROLE, value.id)
+            self._value_list.addItem(item)
+            if value.id == keep_id:
+                self._value_list.setCurrentItem(item)
 
     def _selected(self) -> CatalogValueInfo | None:
-        row = self._value_list.currentRow()
-        if row < 0 or row >= len(self._shown):
-            QMessageBox.information(self, "Catálogos", "Selecciona un valor de la lista.")
-            return None
-        return self._shown[row]
+        item = self._value_list.currentItem()
+        if item is not None:
+            value_id = item.data(ID_ROLE)
+            found = next((v for v in self._values if v.id == value_id), None)
+            if found is not None:
+                return found
+        QMessageBox.information(self, "Catálogos", "Selecciona un valor de la lista.")
+        return None
 
     # ---------- acciones ----------
 
@@ -193,30 +202,16 @@ class CatalogsDialog(QDialog):
         if ok:
             self._reload_values(keep_id=value.id)
 
-    def _move(self, direction: int) -> None:
+    def _save_order(self) -> None:
+        """Se llama después de arrastrar una fila: guarda el nuevo orden."""
         catalog = self._current_catalog()
-        value = self._selected()
-        if catalog is None or value is None:
+        if catalog is None:
             return
-        if self._filter.text().strip():
-            QMessageBox.information(
-                self, "Catálogos", "Quita el filtro de búsqueda para reordenar."
-            )
-            return
-        index = self._values.index(value)
-        target = index + direction
-        if target < 0 or target >= len(self._values):
-            return
-        if self._values[target].is_pinned != value.is_pinned:
-            QMessageBox.information(
-                self, "Catálogos", "Los valores fijados (★) siempre quedan antes que los demás."
-            )
-            return
-        ids = [v.id for v in self._values]
-        ids[index], ids[target] = ids[target], ids[index]
-        ok, _ = guarded(self, lambda: self._admin.reorder(self._context, catalog.id, ids))
-        if ok:
-            self._reload_values(keep_id=value.id)
+        current = self._value_list.currentItem()
+        keep_id = current.data(ID_ROLE) if current is not None else None
+        ids = self._value_list.item_ids()
+        guarded(self, lambda: self._admin.reorder(self._context, catalog.id, ids))
+        self._reload_values(keep_id=keep_id)  # también restaura la lista si hubo un error
 
     def _sort(self) -> None:
         catalog = self._current_catalog()
@@ -293,7 +288,9 @@ class CatalogsDialog(QDialog):
             if again == QMessageBox.StandardButton.Yes:
                 self._delete_value(value)
 
-    def _delete(self) -> None:
+    def _delete_row(self, row: int) -> None:
+        """Clic en la caneca de una fila."""
+        self._value_list.setCurrentRow(row)
         value = self._selected()
         if value is None:
             return
