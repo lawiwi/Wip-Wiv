@@ -41,6 +41,8 @@ Python, PySide6, SQLite, SQLAlchemy 2 (ORM), Alembic, pytest, Ruff, VS Code, Git
 24. Los textos de catálogos, nombres y búsquedas se comparan normalizados con `normalize_text` (sin mayúsculas, tildes ni espacios repetidos). Los valores de catálogo no se duplican.
 25. El costo de productos y variantes solo se devuelve a quien tiene el permiso `reports.costs.view`.
 26. Los productos tienen código automático (`P00001`) que es también su código de barras; las variantes tienen SKU único y el stock se controla por variante. Un código de barras identifica al producto y la variante se elige al vender. Una variante solo se elimina si nunca tuvo existencias (`variant_has_stock_records`); si no, se desactiva.
+27. Los valores de catálogo no se eliminan si algún producto los usa; se reemplazan (`replace_value`) o se desactivan. Eliminar y reemplazar exigen `products.archive` y viven en la pantalla Catálogos, no en las de producto.
+28. Los tipos de variante adicionales se resuelven con una plantilla derivada (`template_with_extras`, p. ej. "Ropa + Diseño"); color y talla siempre vienen de la plantilla base.
 
 ## Comandos (PowerShell, entorno virtual activo)
 - Ejecutar: `python -m app.main`

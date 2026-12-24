@@ -22,6 +22,7 @@ from app.services.template_service import TemplateAttributeInfo
 from app.ui.common import guarded, ok_cancel
 
 MAX_MONEY = 100_000_000
+NEW_TYPE_OPTION = "＋ Crear un tipo nuevo…"
 
 
 def _money_box() -> QSpinBox:
@@ -49,6 +50,7 @@ class ProductFormDialog(QDialog):
         self._detail = services.products.get_product(context, product_id) if product_id else None
         self._show_cost = context.has("reports.costs.view")
         self._extra_widgets: dict[str, QWidget] = {}
+        self._extra_types: list[tuple[str, str]] = []  # (id de la propiedad, nombre)
         self._templates = {
             t.id: t
             for t in services.templates.list_templates(
@@ -60,7 +62,7 @@ class ProductFormDialog(QDialog):
         )
 
         self.setWindowTitle("Editar producto" if product_id else "Nuevo producto")
-        self.setMinimumWidth(540)
+        self.setMinimumWidth(560)
 
         self._name = QLineEdit()
         self._template = QComboBox()
@@ -84,6 +86,8 @@ class ProductFormDialog(QDialog):
         form = QFormLayout()
         form.addRow("Nombre", self._name)
         form.addRow("Plantilla", self._template)
+        if product_id is None:
+            form.addRow("Variantes", self._build_variant_types_row())
         form.addRow("Marca", brand_row)
         form.addRow("Referencia del proveedor", self._reference)
         form.addRow("Descripción", self._description)
@@ -105,7 +109,86 @@ class ProductFormDialog(QDialog):
         if self._detail is not None:
             self._prefill(self._detail)
         self._rebuild_extra_fields()
-        self._template.currentIndexChanged.connect(self._rebuild_extra_fields)
+        self._template.currentIndexChanged.connect(self._on_template_changed)
+        if product_id is None:
+            self._refresh_variant_types_label()
+
+    # ---------- tipos de variante adicionales (solo al crear) ----------
+
+    def _build_variant_types_row(self) -> QWidget:
+        self._types_label = QLabel()
+        self._types_label.setWordWrap(True)
+        add = QPushButton("＋ Agregar otro tipo de variante")
+        add.setEnabled(self._context.has("products.create"))
+        add.clicked.connect(self._add_variant_type)
+        clear = QPushButton("Quitar")
+        clear.clicked.connect(self._clear_variant_types)
+
+        row = QHBoxLayout()
+        row.setContentsMargins(0, 0, 0, 0)
+        row.addWidget(self._types_label, 1)
+        row.addWidget(add)
+        row.addWidget(clear)
+        container = QWidget()
+        container.setLayout(row)
+        return container
+
+    def _refresh_variant_types_label(self) -> None:
+        template = self._templates.get(self._template.currentData())
+        fixed = [a.name for a in template.attributes if a.is_variant_axis] if template else []
+        extras = [f"{name} (adicional)" for _, name in self._extra_types]
+        self._types_label.setText(" · ".join(fixed + extras) or "Sin variantes")
+
+    def _add_variant_type(self) -> None:
+        template = self._templates.get(self._template.currentData())
+        if template is None:
+            return
+        taken = {a.attribute_id for a in template.attributes if a.is_variant_axis}
+        taken |= {attribute_id for attribute_id, _ in self._extra_types}
+        types = [
+            t
+            for t in self._services.catalog_admin.list_variant_types(self._context)
+            if t.attribute_id not in taken
+        ]
+        names = [t.name for t in types] + [NEW_TYPE_OPTION]
+        choice, accepted = QInputDialog.getItem(
+            self,
+            "Otro tipo de variante",
+            "Elige un tipo ya creado o crea uno nuevo:",
+            names,
+            0,
+            False,
+        )
+        if not accepted:
+            return
+
+        if choice == NEW_TYPE_OPTION:
+            text, accepted = QInputDialog.getText(
+                self, "Nuevo tipo de variante", "Nombre (por ejemplo: Diseño, Capacidad):"
+            )
+            if not accepted:
+                return
+            ok, attribute_id = guarded(
+                self,
+                lambda: self._services.catalog_admin.create_variant_type(self._context, text),
+            )
+            if not ok:
+                return
+            self._extra_types.append((attribute_id, text.strip()))
+        else:
+            selected = next(t for t in types if t.name == choice)
+            self._extra_types.append((selected.attribute_id, selected.name))
+        self._refresh_variant_types_label()
+
+    def _clear_variant_types(self) -> None:
+        self._extra_types.clear()
+        self._refresh_variant_types_label()
+
+    def _on_template_changed(self) -> None:
+        if self._product_id is None:
+            self._extra_types.clear()
+            self._refresh_variant_types_label()
+        self._rebuild_extra_fields()
 
     # ---------- carga ----------
 
@@ -126,7 +209,8 @@ class ProductFormDialog(QDialog):
         self._brand.addItem("— Sin marca —", None)
         if self._brand_catalog_id is None:
             return
-        for value in self._services.catalogs.list_values(self._context, self._brand_catalog_id):
+        values = self._services.catalog_admin.list_values(self._context, self._brand_catalog_id)
+        for value in values:
             self._brand.addItem(value.value, value.id)
         index = self._brand.findData(select_id) if select_id else 0
         self._brand.setCurrentIndex(max(index, 0))
@@ -166,7 +250,8 @@ class ProductFormDialog(QDialog):
         if attribute.data_type == "catalog" and attribute.catalog_id:
             combo = QComboBox()
             combo.addItem("— Sin dato —", "")
-            for value in self._services.catalogs.list_values(self._context, attribute.catalog_id):
+            values = self._services.catalog_admin.list_values(self._context, attribute.catalog_id)
+            for value in values:
                 combo.addItem(value.value, value.id)
             return combo
         if attribute.data_type == "bool":
@@ -211,6 +296,16 @@ class ProductFormDialog(QDialog):
             if template_id is None:
                 QMessageBox.warning(self, "Producto", "Elige una plantilla.")
                 return
+            if self._extra_types:
+                ok, derived = guarded(
+                    self,
+                    lambda: self._services.catalog_admin.template_with_extras(
+                        self._context, template_id, [a for a, _ in self._extra_types]
+                    ),
+                )
+                if not ok:
+                    return
+                template_id = derived
             ok, result = guarded(
                 self,
                 lambda: products.create_product(
