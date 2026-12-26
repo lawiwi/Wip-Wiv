@@ -17,6 +17,7 @@ from app.services.session import SessionContext
 from app.ui.barcode_dialog import BarcodeDialog
 from app.ui.common import fill_table, guarded, make_table
 from app.ui.product_form_dialog import ProductFormDialog
+from app.ui.quick_entry_dialog import QuickEntryDialog
 from app.ui.variants_dialog import VariantsDialog
 
 
@@ -35,7 +36,7 @@ class ProductsDialog(QDialog):
         self._all: list[ProductSummary] = []
         self._shown: list[ProductSummary] = []
         self.setWindowTitle("Productos")
-        self.resize(1100, 580)
+        self.resize(1180, 580)
 
         self._filter = QLineEdit()
         self._filter.setPlaceholderText("Filtrar por código, nombre, marca o plantilla")
@@ -60,6 +61,7 @@ class ProductsDialog(QDialog):
             ("Nuevo producto", self._new_product, "products.create"),
             ("Editar", self._edit, "products.edit"),
             ("Variantes", self._open_variants, "products.view"),
+            ("Entrada rápida", self._open_quick_entry, "products.edit"),
             ("Código de barras", self._open_barcode, "products.view"),
             ("Archivar / Activar", self._toggle_archived, "products.archive"),
         ]
@@ -137,6 +139,13 @@ class ProductsDialog(QDialog):
         if product is None:
             return
         VariantsDialog(self._services, self._context, product.id, self).exec()
+        self._reload()
+
+    def _open_quick_entry(self) -> None:
+        product = self._selected()
+        if product is None:
+            return
+        QuickEntryDialog(self._services, self._context, product.id, self).exec()
         self._reload()
 
     def _open_barcode(self) -> None:

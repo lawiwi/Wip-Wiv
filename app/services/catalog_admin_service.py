@@ -351,9 +351,7 @@ class CatalogAdminService:
     def template_with_extras(
         self, ctx: SessionContext, base_template_id: str, extra_attribute_ids: list[str]
     ) -> str:
-        """Plantilla para un producto con tipos de variante adicionales. Parte de la plantilla
-        base (con su color y talla) y agrega los tipos elegidos. Si ya existe una igual, la
-        reutiliza. Sin adicionales, devuelve la base."""
+        """Plantilla para un producto con tipos de variante adicionales."""
         ctx.require("products.create")
         extras = list(dict.fromkeys(extra_attribute_ids))
         if not extras:
@@ -363,7 +361,7 @@ class CatalogAdminService:
             base = repo.get_template(session, base_template_id)
             if base is None or not base.is_active:
                 raise NotFoundError("La plantilla no existe o está archivada.")
-            base_ids = {ta.attribute_id for ta in base.attributes}
+            base_rows = {ta.attribute_id: ta for ta in base.attributes}
 
             attributes = []
             for attribute_id in extras:
@@ -372,8 +370,9 @@ class CatalogAdminService:
                     raise NotFoundError("Uno de los tipos de variante no existe.")
                 if attribute.data_type != "catalog":
                     raise ValidationError(f"'{attribute.name}' no puede ser un tipo de variante.")
-                if attribute.id in base_ids:
-                    raise ValidationError(f"'{attribute.name}' ya forma parte de la plantilla.")
+                row = base_rows.get(attribute.id)
+                if row is not None and row.is_variant_axis:
+                    raise ValidationError(f"'{attribute.name}' ya es una variante de la plantilla.")
                 attributes.append(attribute)
 
             name = f"{base.name} + {', '.join(a.name for a in attributes)}"
@@ -385,30 +384,39 @@ class CatalogAdminService:
                 existing.is_active = True
                 return existing.id
 
+            promoted = {attribute.id for attribute in attributes}
+            rows = []
+            order = 0
+            for ta in base.attributes:
+                if ta.attribute_id in promoted:
+                    continue
+                rows.append(
+                    TemplateAttribute(
+                        attribute_id=ta.attribute_id,
+                        is_variant_axis=ta.is_variant_axis,
+                        is_required=ta.is_required,
+                        sort_order=order,
+                    )
+                )
+                order += 1
+
+            for attribute in attributes:
+                rows.append(
+                    TemplateAttribute(
+                        attribute_id=attribute.id,
+                        is_variant_axis=True,
+                        is_required=True,
+                        sort_order=order,
+                    )
+                )
+                order += 1
+
             template = ProductTemplate(
                 name=name,
                 name_normalized=normalized,
                 description="Creada automáticamente al agregar otro tipo de variante",
                 created_by=ctx.user_id,
             )
-            rows = [
-                TemplateAttribute(
-                    attribute_id=ta.attribute_id,
-                    is_variant_axis=ta.is_variant_axis,
-                    is_required=ta.is_required,
-                    sort_order=index,
-                )
-                for index, ta in enumerate(base.attributes)
-            ]
-            rows += [
-                TemplateAttribute(
-                    attribute_id=attribute.id,
-                    is_variant_axis=True,
-                    is_required=True,
-                    sort_order=len(base.attributes) + index,
-                )
-                for index, attribute in enumerate(attributes)
-            ]
             template.attributes = rows
             session.add(template)
             session.flush()

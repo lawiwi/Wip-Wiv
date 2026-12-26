@@ -62,7 +62,7 @@ class ProductFormDialog(QDialog):
         )
 
         self.setWindowTitle("Editar producto" if product_id else "Nuevo producto")
-        self.setMinimumWidth(560)
+        self.setMinimumWidth(580)
 
         self._name = QLineEdit()
         self._template = QComboBox()
@@ -154,7 +154,7 @@ class ProductFormDialog(QDialog):
         choice, accepted = QInputDialog.getItem(
             self,
             "Otro tipo de variante",
-            "Elige un tipo ya creado o crea uno nuevo:",
+            "Elige un tipo ya creado (por ejemplo Material) o crea uno nuevo:",
             names,
             0,
             False,
@@ -179,10 +179,12 @@ class ProductFormDialog(QDialog):
             selected = next(t for t in types if t.name == choice)
             self._extra_types.append((selected.attribute_id, selected.name))
         self._refresh_variant_types_label()
+        self._rebuild_extra_fields(keep_values=True)
 
     def _clear_variant_types(self) -> None:
         self._extra_types.clear()
         self._refresh_variant_types_label()
+        self._rebuild_extra_fields(keep_values=True)
 
     def _on_template_changed(self) -> None:
         if self._product_id is None:
@@ -228,7 +230,8 @@ class ProductFormDialog(QDialog):
 
     # ---------- propiedades informativas ----------
 
-    def _rebuild_extra_fields(self) -> None:
+    def _rebuild_extra_fields(self, keep_values: bool = False) -> None:
+        saved = self._collect_extra_values() if keep_values else {}
         while self._extra_form.rowCount():
             self._extra_form.removeRow(0)
         self._extra_widgets.clear()
@@ -236,23 +239,50 @@ class ProductFormDialog(QDialog):
         template = self._templates.get(self._template.currentData())
         if template is None:
             return
+        promoted = {attribute_id for attribute_id, _ in self._extra_types}
         raw_values = self._detail.raw_attribute_values if self._detail else {}
         for attribute in template.attributes:
-            if attribute.is_variant_axis:
+            # Lo que es variante (o pasó a serlo) no se llena aquí
+            if attribute.is_variant_axis or attribute.attribute_id in promoted:
                 continue
             widget = self._make_field(attribute)
-            self._set_field_value(widget, raw_values.get(attribute.attribute_id, ""))
+            initial = saved.get(attribute.attribute_id, raw_values.get(attribute.attribute_id, ""))
+            self._set_field_value(widget, initial)
             label = attribute.name + (" *" if attribute.is_required else "")
-            self._extra_form.addRow(label, widget)
+
+            is_catalog = attribute.data_type == "catalog" and attribute.catalog_id
+            if is_catalog and isinstance(widget, QComboBox):
+                add_value = QPushButton("＋")
+                add_value.setMaximumWidth(36)
+                add_value.setToolTip(f"Agregar un valor nuevo a {attribute.name}")
+                add_value.setEnabled(self._context.has("products.edit"))
+                add_value.clicked.connect(
+                    lambda _checked=False, a=attribute, w=widget: self._add_catalog_value(a, w)
+                )
+                row = QHBoxLayout()
+                row.addWidget(widget, 1)
+                row.addWidget(add_value)
+                self._extra_form.addRow(label, row)
+            else:
+                self._extra_form.addRow(label, widget)
             self._extra_widgets[attribute.attribute_id] = widget
+
+    def _fill_catalog_combo(
+        self, combo: QComboBox, catalog_id: str, select_id: str | None = None
+    ) -> None:
+        combo.clear()
+        combo.addItem("— Sin dato —", "")
+        for value in self._services.catalog_admin.list_values(self._context, catalog_id):
+            combo.addItem(value.value, value.id)
+        if select_id:
+            index = combo.findData(select_id)
+            if index >= 0:
+                combo.setCurrentIndex(index)
 
     def _make_field(self, attribute: TemplateAttributeInfo) -> QWidget:
         if attribute.data_type == "catalog" and attribute.catalog_id:
             combo = QComboBox()
-            combo.addItem("— Sin dato —", "")
-            values = self._services.catalog_admin.list_values(self._context, attribute.catalog_id)
-            for value in values:
-                combo.addItem(value.value, value.id)
+            self._fill_catalog_combo(combo, attribute.catalog_id)
             return combo
         if attribute.data_type == "bool":
             combo = QComboBox()
@@ -264,6 +294,19 @@ class ProductFormDialog(QDialog):
         if attribute.data_type == "date":
             field.setPlaceholderText("AAAA-MM-DD")
         return field
+
+    def _add_catalog_value(self, attribute: TemplateAttributeInfo, combo: QComboBox) -> None:
+        text, accepted = QInputDialog.getText(
+            self, f"Nuevo valor de {attribute.name}", f"Nuevo valor de {attribute.name}:"
+        )
+        if not accepted:
+            return
+        ok, result = guarded(
+            self,
+            lambda: self._services.catalogs.add_value(self._context, attribute.catalog_id, text),
+        )
+        if ok:
+            self._fill_catalog_combo(combo, attribute.catalog_id, result.id)
 
     @staticmethod
     def _set_field_value(widget: QWidget, raw: str) -> None:

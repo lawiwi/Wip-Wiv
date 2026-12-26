@@ -33,3 +33,7 @@
 | 2026-12-23 | Mantenimiento de catálogos en una pantalla aparte (Catálogos): renombrar, fijar, ordenar, eliminar si no está en uso y reemplazar | Mantener ligeras las pantallas de producto y evitar eliminaciones accidentales |
 | 2026-12-23 | Reemplazar un valor se bloquea si dejaría dos variantes iguales en un producto | No mezclar existencias sin decisión del usuario |
 | 2026-12-23 | Tipos de variante adicionales mediante una plantilla derivada ("Ropa + Diseño") | Reutiliza el motor de plantillas; color y talla siguen fijos |
+| 2026-12-24 | Catálogos: caneca por fila para eliminar y asa (☰) para reordenar arrastrando; sin botones subir y bajar | Más rápido y habitual en otras pantallas |
+| 2026-12-24 | La búsqueda también mira las propiedades del producto (material, origen) | Buscar "bioto" o "algodón" |
+| 2026-12-24 | Una propiedad de la plantilla (p. ej. Material) puede pasar a ser variante al crear el producto | Un mismo producto puede venir en varios materiales |
+| 2026-12-24 | Entrada rápida por texto: cantidad, color y talla en cualquier orden, valores nuevos con confirmación y control del total del lote | La mercancía llega en listas escritas por lotes |

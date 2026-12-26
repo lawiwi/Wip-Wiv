@@ -11,6 +11,7 @@ from app.services.catalog_admin_service import CatalogAdminService
 from app.services.catalog_service import CatalogService
 from app.services.location_service import LocationService
 from app.services.product_service import ProductService
+from app.services.quick_entry_service import QuickEntryService
 from app.services.shift_service import ShiftService
 from app.services.template_service import TemplateService
 from app.services.user_service import UserService
@@ -28,6 +29,7 @@ class Services:
     catalog_admin: CatalogAdminService
     templates: TemplateService
     products: ProductService
+    quick_entry: QuickEntryService
 
 
 def build_services(factory: sessionmaker[Session]) -> Services:
@@ -42,4 +44,5 @@ def build_services(factory: sessionmaker[Session]) -> Services:
         catalog_admin=CatalogAdminService(factory),
         templates=TemplateService(factory),
         products=ProductService(factory),
+        quick_entry=QuickEntryService(factory),
     )
